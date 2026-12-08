@@ -20,6 +20,7 @@ Client data lives in each client's own **vault** and is never stored in this rep
 ## Packs
 | Pack | Status | Notes |
 |---|---|---|
+| `david-agency` | **pilot** — the engine selling itself; free 2-hr diagnostic | David's own agent-building business |
 | `david-coaching` | **pilot** — build and prove the pipeline here | Low risk, real numbers |
 | `ethan-ibc` | **built, lead-facing OFF** | Stays off until his license is reinstated |
 | `mom-counseling` | design only | Strictest pack: health data, HIPAA, therapist ad ethics |

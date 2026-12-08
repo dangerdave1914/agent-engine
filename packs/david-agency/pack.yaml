@@ -1,0 +1,44 @@
+pack: david-agency
+owner: David Clark
+status: sandbox
+industry_rules: [b2b-services]
+primary_metric: cost_per_booked_diagnostic   # then diagnostic -> signed contract rate
+
+brand:
+  voice: direct, practical, builder-to-owner; no AI hype
+  disclaimer: ""
+
+offer:
+  core: custom AI agent systems for small businesses (lead intake, email/SMS follow-up, ad loop, video pipeline, ops log)
+  entry: free 2-hour diagnostic session
+  later: paid diagnostic (credited toward setup) once case studies exist
+  pricing: discussed after the diagnostic; never quoted by agents
+
+intake:
+  collect: [name, business_name, industry, email, phone, sms_opt_in, best_time, biggest_bottleneck, current_tools, monthly_lead_volume]
+  qualify:
+    - Is there an owner/decision-maker on the call?
+    - Do they have a real lead or follow-up problem (not "just curious about AI")?
+  book_with: David's calendar — max diagnostics per week set by David
+
+channels:
+  email: true
+  sms: false
+  meta_ads: false       # start with referrals + content; ads after first case study
+  google_ads: false
+  youtube: true
+  instagram: true
+
+agents:
+  intake:         { enabled: true,  approval: auto_low_risk }
+  email:          { enabled: true,  approval: human }
+  sms:            { enabled: false, approval: human }
+  ad-creative:    { enabled: false, approval: human }
+  ad-analyst:     { enabled: false }
+  ad-strategist:  { enabled: false, approval: human }
+  video-script:   { enabled: true,  approval: human }
+  video-packager: { enabled: true,  approval: human }
+
+vault:
+  type: sheets
+  credentials: David's own secret
