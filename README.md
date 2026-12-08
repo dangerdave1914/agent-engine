@@ -22,6 +22,7 @@ Client data lives in each client's own **vault** and is never stored in this rep
 |---|---|---|
 | `david-agency` | **pilot** — the engine selling itself; free 2-hr diagnostic | David's own agent-building business |
 | `david-coaching` | **pilot** — build and prove the pipeline here | Low risk, real numbers |
+| `gauntlet` | **built, sandbox**: retention agent (new + dropped-off members from Mariana Tek) | Paul's gym. Member email off until he approves the templates |
 | `ethan-ibc` | **built, lead-facing OFF** | Stays off until his license is reinstated |
 | `mom-counseling` | design only | Strictest pack: health data, HIPAA, therapist ad ethics |
 | `bar-app` | design only | Alcohol advertising and age rules |

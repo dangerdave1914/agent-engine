@@ -13,6 +13,7 @@ Each agent is generic and reads its behavior from the active pack's `pack.yaml` 
 | video-script | Short-form scripts in the owner's voice | knowledge/, approved-claims, top performers | panel cards |
 | briefer | Turns any lead thread into a briefing for the owner, with every claim linked to its source message | vault messages, approved-claims | panel briefing (not stored in repo) |
 | video-packager | Title, description, tags, disclaimer; format choice | approved script, pack.brand | panel card -> publish |
+| retention | Weekly lists of new members and members who dropped off, for staff to reach out (see `retention/`) | booking system attendance (read-only), vault contact log | vault sheet, panel list, staff summary email; member email drafts as panel cards (phase 2) |
 
 ## Shared contract
 Every agent:
