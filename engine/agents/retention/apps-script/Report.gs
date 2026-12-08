@@ -1,26 +1,32 @@
 /**
- * Retention agent: the weekly run, the sheet it writes, the summary email,
- * and the functions the panel calls.
+ * Retention agent: the weekly run, the sheet it writes and the staff summary.
+ * Staff work the lists in the Gauntlet Coach app (Members -> Outreach), which
+ * talks to this project through Bridge.gs.
  *
- * Settings live in Script Properties (all optional except the MT_* keys):
+ * Script Properties (all optional except MT_* and BRIDGE_SECRET):
  *   LAPSE_DAYS       15   no class in this many days = dropped off
  *   NEW_WINDOW_DAYS  7    first class in this many days = new
  *   LOOKBACK_DAYS    60   how far back "was coming in" reaches
  *   UPCOMING_DAYS    7    look ahead for bookings (a dropped-off member who's booked)
- *   REPORT_TO        comma-separated emails for the weekly summary
+ *   REPORT_TO        comma-separated emails for the weekly staff summary
  *   PRIVATE_MATCH    regex for private-lesson session names (default: private)
- *   AUTO_EMAIL       off  (members are never emailed by this version)
+ *   COACH_APP_URL    link to the coach app, used in the staff summary
+ *   (member email settings: see Drafts.gs)
  */
 
 var TABS = {
   fresh: 'New this week',
   dropped: 'Dropped off',
   log: 'Contact log',
+  drafts: 'Drafts',
+  templates: 'Templates',
   runs: 'Runs',
   data: '_data',
 };
+var LOG_HEAD = ['Member ID', 'Name', 'Status', 'Note', 'Updated by', 'Updated at'];
 var STATUSES = ['Not contacted', 'Texted', 'Called - reached', 'Left voicemail', 'Emailed',
                 'Coming back', 'Not interested', 'Do not contact'];
+var NO_CONTACT = ['Not interested', 'Do not contact'];
 var TIME_BUDGET_MS = 5 * 60 * 1000;   // Apps Script stops a run at 6 minutes
 
 function settings_() {
@@ -33,7 +39,7 @@ function settings_() {
     upcomingDays: num('UPCOMING_DAYS', 7),
     reportTo: (p.getProperty('REPORT_TO') || '').split(',').map(function (s) { return s.trim(); }).filter(String),
     privateMatch: p.getProperty('PRIVATE_MATCH') || 'private',
-    autoEmail: (p.getProperty('AUTO_EMAIL') || 'off').toLowerCase() === 'on',
+    coachAppUrl: p.getProperty('COACH_APP_URL') || '',
   };
 }
 
@@ -54,11 +60,12 @@ function tab_(ss, name, headers) {
 
 /* ---------------------------------------------------------------- the run */
 
-/** The weekly job. Also what "Run now" in the panel calls. */
-function runRetention() {
+/** The weekly job, and what "Run now" in the coach app calls. */
+function runRetention(by) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) throw new Error('A run is already going. Give it a minute.');
   var started = Date.now(), ss = book_(), st = settings_(), today = rtToday_();
+  by = typeof by === 'string' && by ? by : 'weekly run';
   try {
     var cfg = mtConfig_();
     var privateRe = new RegExp(st.privateMatch, 'i');
@@ -77,11 +84,12 @@ function runRetention() {
     report.sessionsRead = sessions.length;
 
     writeReport_(ss, report);
-    logRun_(ss, report, (Date.now() - started) / 1000, '');
-    if (st.reportTo.length) sendSummary_(report, ss, st.reportTo);
-    return { ok: true, counts: report.counts, ranAt: report.ranAt };
+    report.draftsMade = makeDrafts_(ss, report);
+    logRun_(ss, report, (Date.now() - started) / 1000, by, '');
+    if (st.reportTo.length) sendSummary_(report, ss, st);
+    return { ok: true, counts: report.counts, draftsMade: report.draftsMade, ranAt: report.ranAt };
   } catch (e) {
-    logRun_(ss, { today: today, counts: {} }, (Date.now() - started) / 1000, e.message);
+    logRun_(ss, { today: today, counts: {} }, (Date.now() - started) / 1000, by, e.message);
     throw e;
   } finally {
     lock.releaseLock();
@@ -114,7 +122,7 @@ function writeReport_(ss, r) {
   }));
   drop.setFrozenRows(1);
 
-  // The panel's copy of the report, in chunks (a cell holds 50,000 characters).
+  // The coach app's copy of the report, in chunks (a cell holds 50,000 characters).
   var data = tab_(ss, TABS.data);
   data.clear();
   var json = JSON.stringify(r), chunks = [];
@@ -123,16 +131,22 @@ function writeReport_(ss, r) {
   data.hideSheet();
 }
 
-function logRun_(ss, r, secs, err) {
-  var sh = tab_(ss, TABS.runs, ['Run at', 'For date', 'New', 'Dropped off', 'Seconds', 'Run by', 'Error']);
-  sh.appendRow([new Date(), r.today, r.counts.new == null ? '' : r.counts.new,
-                r.counts.dropped == null ? '' : r.counts.dropped, Math.round(secs),
-                Session.getActiveUser().getEmail() || 'weekly trigger', err]);
+function readReport_(ss) {
+  var data = ss.getSheetByName(TABS.data);
+  if (!data || data.getLastRow() < 1) return null;
+  return JSON.parse(data.getRange(1, 1, data.getLastRow(), 1).getValues().map(function (v) { return v[0]; }).join(''));
 }
 
-/** { uid: { status, note, by, at } } — survives every weekly rewrite. */
+function logRun_(ss, r, secs, by, err) {
+  var sh = tab_(ss, TABS.runs, ['Run at', 'For date', 'New', 'Dropped off', 'Drafts made', 'Seconds', 'Run by', 'Error']);
+  sh.appendRow([new Date(), r.today, r.counts.new == null ? '' : r.counts.new,
+                r.counts.dropped == null ? '' : r.counts.dropped, r.draftsMade == null ? '' : r.draftsMade,
+                Math.round(secs), by, err]);
+}
+
+/** { uid: { status, note, by, at } }: survives every weekly rewrite. */
 function readLog_(ss) {
-  var sh = tab_(ss, TABS.log, ['Member ID', 'Name', 'Status', 'Note', 'Updated by', 'Updated at']);
+  var sh = tab_(ss, TABS.log, LOG_HEAD);
   var out = {};
   if (sh.getLastRow() < 2) return out;
   sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach(function (v) {
@@ -142,71 +156,10 @@ function readLog_(ss) {
   return out;
 }
 
-/* ------------------------------------------------------------- the email */
-
-function sendSummary_(r, ss, to) {
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  var panel = ScriptApp.getService().getUrl();
-  var td = 'style="padding:6px 10px;border-bottom:1px solid #e5e7eb"';
-  var table = function (rows, cols) {
-    return '<table style="border-collapse:collapse;font:14px Arial">' + rows.map(function (x) {
-      return '<tr>' + cols.map(function (c) { return '<td ' + td + '>' + esc(c(x)) + '</td>'; }).join('') + '</tr>';
-    }).join('') + '</table>';
-  };
-  var top = r.dropped.slice(0, 25);
-  var html =
-    '<div style="font:15px Arial;color:#111">' +
-    '<h2 style="color:#1d4ed8;margin:0 0 4px">Gauntlet retention report, ' + esc(r.today) + '</h2>' +
-    '<p style="margin:0 0 16px;color:#555">' + r.counts.new + ' new · ' + r.counts.dropped +
-    ' dropped off (no class in ' + r.settings.lapseDays + '+ days)</p>' +
-    '<h3>New this week</h3>' + (r.fresh.length ? table(r.fresh, [
-      function (x) { return x.name; }, function (x) { return x.phone || 'no phone'; },
-      function (x) { return 'first class ' + x.firstVisit; }]) : '<p>Nobody new this week.</p>') +
-    '<h3>Dropped off' + (r.dropped.length > 25 ? ' (top 25 of ' + r.dropped.length + ')' : '') + '</h3>' +
-    (top.length ? table(top, [
-      function (x) { return x.name; }, function (x) { return x.phone || 'no phone'; },
-      function (x) { return x.daysSince + ' days'; },
-      function (x) { return x.visitsInLookback + ' classes before'; },
-      function (x) { return x.nextBooking ? 'booked ' + x.nextBooking.date : ''; }]) : '<p>Nobody dropped off.</p>') +
-    '<p style="margin-top:20px"><a href="' + panel + '">Open the panel</a> · <a href="' + ss.getUrl() +
-    '">Open the sheet</a></p></div>';
-  MailApp.sendEmail({ to: to.join(','), subject: 'Gauntlet retention: ' + r.counts.new + ' new, ' +
-    r.counts.dropped + ' dropped off', htmlBody: html });
-}
-
-/* ----------------------------------------------------------- the panel */
-
-function doGet() {
-  return HtmlService.createTemplateFromFile('panel').evaluate()
-    .setTitle('Gauntlet Retention')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
-}
-
-/** Latest report with the contact log laid over it (so edits show at once). */
-function panelData() {
-  var ss = book_();
-  var data = ss.getSheetByName(TABS.data);
-  if (!data || data.getLastRow() < 1) return { empty: true, statuses: STATUSES, sheetUrl: ss.getUrl() };
-  var r = JSON.parse(data.getRange(1, 1, data.getLastRow(), 1).getValues().map(function (v) { return v[0]; }).join(''));
-  var log = readLog_(ss);
-  [r.fresh, r.dropped].forEach(function (list) {
-    list.forEach(function (x) {
-      var l = log[x.uid];
-      if (l) { x.status = l.status; x.note = l.note; x.updatedBy = l.by; x.updatedAt = l.at; }
-    });
-  });
-  r.statuses = STATUSES;
-  r.sheetUrl = ss.getUrl();
-  r.me = Session.getActiveUser().getEmail();
-  return r;
-}
-
-function panelSetStatus(uid, name, status, note) {
+function setStatus_(uid, name, status, note, by) {
   if (STATUSES.indexOf(status) < 0) throw new Error('Unknown status.');
   uid = String(uid); note = String(note || '').slice(0, 500);
-  var ss = book_(), sh = tab_(ss, TABS.log, ['Member ID', 'Name', 'Status', 'Note', 'Updated by', 'Updated at']);
-  var by = Session.getActiveUser().getEmail() || 'staff', at = new Date();
+  var ss = book_(), sh = tab_(ss, TABS.log, LOG_HEAD), at = new Date();
   var ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues() : [];
   for (var i = 0; i < ids.length; i++) {
     if (String(ids[i][0]) === uid) {
@@ -218,23 +171,58 @@ function panelSetStatus(uid, name, status, note) {
   return { ok: true, by: by, at: at.toISOString() };
 }
 
-function panelRunNow() { return runRetention(); }
+/* ------------------------------------------------------ the staff summary */
+
+function sendSummary_(r, ss, st) {
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var td = 'style="padding:6px 10px;border-bottom:1px solid #e5e7eb"';
+  var table = function (rows, cols) {
+    return '<table style="border-collapse:collapse;font:14px Arial">' + rows.map(function (x) {
+      return '<tr>' + cols.map(function (c) { return '<td ' + td + '>' + esc(c(x)) + '</td>'; }).join('') + '</tr>';
+    }).join('') + '</table>';
+  };
+  var top = r.dropped.slice(0, 25);
+  var html =
+    '<div style="font:15px Arial;color:#111">' +
+    '<h2 style="color:#1d4ed8;margin:0 0 4px">Gauntlet retention report, ' + esc(r.today) + '</h2>' +
+    '<p style="margin:0 0 16px;color:#555">' + r.counts.new + ' new · ' + r.counts.dropped +
+    ' dropped off (no class in ' + r.settings.lapseDays + '+ days)' +
+    (r.draftsMade ? ' · <b>' + r.draftsMade + ' email drafts waiting for approval</b>' : '') + '</p>' +
+    '<h3>New this week</h3>' + (r.fresh.length ? table(r.fresh, [
+      function (x) { return x.name; }, function (x) { return x.phone || 'no phone'; },
+      function (x) { return 'first class ' + x.firstVisit; }]) : '<p>Nobody new this week.</p>') +
+    '<h3>Dropped off' + (r.dropped.length > 25 ? ' (top 25 of ' + r.dropped.length + ')' : '') + '</h3>' +
+    (top.length ? table(top, [
+      function (x) { return x.name; }, function (x) { return x.phone || 'no phone'; },
+      function (x) { return x.daysSince + ' days'; },
+      function (x) { return x.visitsInLookback + ' classes before'; },
+      function (x) { return x.nextBooking ? 'booked ' + x.nextBooking.date : ''; }]) : '<p>Nobody dropped off.</p>') +
+    '<p style="margin-top:20px">' + (st.coachAppUrl ? '<a href="' + esc(st.coachAppUrl) +
+    '">Open the coach app</a> (Members → Outreach) · ' : '') + '<a href="' + ss.getUrl() + '">Open the sheet</a></p></div>';
+  MailApp.sendEmail({ to: st.reportTo.join(','), subject: 'Gauntlet retention: ' + r.counts.new + ' new, ' +
+    r.counts.dropped + ' dropped off', htmlBody: html });
+}
 
 /* ------------------------------------------------------------- one-time */
 
 /**
  * Run once from the script editor, signed in as the account that owns the
- * sheet (ideally Gauntlet's, not a staff member's personal account):
- * remembers the sheet and schedules the weekly run, Mondays 7-8am Central.
+ * sheet (Gauntlet's): remembers the sheet, lays out the tabs, seeds the
+ * email templates (unapproved) and schedules the run for Mondays 7-8am.
  */
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  PropertiesService.getScriptProperties().setProperty('SHEET_ID', ss.getId());
-  tab_(ss, TABS.log, ['Member ID', 'Name', 'Status', 'Note', 'Updated by', 'Updated at']);
-  tab_(ss, TABS.runs, ['Run at', 'For date', 'New', 'Dropped off', 'Seconds', 'Run by', 'Error']);
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('SHEET_ID', ss.getId());
+  if (!props.getProperty('BRIDGE_SECRET')) props.setProperty('BRIDGE_SECRET', Utilities.getUuid() + Utilities.getUuid());
+  tab_(ss, TABS.log, LOG_HEAD);
+  tab_(ss, TABS.runs, ['Run at', 'For date', 'New', 'Dropped off', 'Drafts made', 'Seconds', 'Run by', 'Error']);
+  tab_(ss, TABS.drafts, DRAFT_HEAD);
+  seedTemplates_(ss);
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'runRetention') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('runRetention').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).create();
-  return 'Weekly run scheduled for Mondays, 7-8am. Now run runRetention() once to fill the sheet.';
+  return 'Scheduled for Mondays 7-8am. BRIDGE_SECRET is in Script Properties: copy it into the coach app as RETENTION_SECRET.';
 }
