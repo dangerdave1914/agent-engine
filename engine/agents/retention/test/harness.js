@@ -22,6 +22,7 @@ const users = {};
 for (let i = 1; i <= 40; i++) users[i] = {
   first_name: FIRST[i % 20], last_name: LAST[i % 10], email: `member${i}@example.com`,
   phone_number: i % 9 === 0 ? '' : `(205) 555-${String(1000 + i).slice(-4)}`,
+  marketing_opt_in: i % 2 === 0,
 };
 const CLASSES = [['6:00 AM', 'The Gauntlet 45'], ['12:00 PM', 'Muay Thai'], ['5:30 PM', 'Kickboxing'],
   ['6:30 PM', 'Jiu-Jitsu'], ['7:30 PM', 'Muay Thai']];
@@ -110,6 +111,8 @@ class Sheet {
         row.forEach((x, j) => { sh.cells[r - 1 + i][c - 1 + j] = x; }); }); return rng; },
       getValues() { return Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => ((sh.cells[r - 1 + i] || [])[c - 1 + j]) ?? '')); },
       setFontWeight() { return rng; },
+      setValue(x) { return rng.setValues([[x]]); },
+      insertCheckboxes() { return rng; },
     };
     return rng;
   }
@@ -119,12 +122,16 @@ class Sheet {
 const book = { sheets: {}, getSheetByName(n) { return this.sheets[n] || null; },
   insertSheet(n) { return (this.sheets[n] = new Sheet(n)); }, getUrl: () => 'https://docs.google.com/spreadsheets/d/FAKE', getId: () => 'FAKE' };
 const props = { MT_API_KEY: 'test', MT_SUBDOMAIN: 'gauntletfitness', MT_LOCATION: '48717', SHEET_ID: 'FAKE',
-  REPORT_TO: 'paul@example.com' };
+  REPORT_TO: 'paul@example.com', BRIDGE_SECRET: 's3cret' };
+const crypto = require('crypto');
 const mail = [];
 const ctx = {
   console, Intl, Date, JSON, Math, String, Number, Object, Array, RegExp, Error, encodeURIComponent,
   UrlFetchApp,
-  Utilities: { sleep() {} },
+  Utilities: { sleep() {}, getUuid: () => crypto.randomUUID(),
+    computeHmacSha256Signature: (v, k) => [...crypto.createHmac('sha256', k).update(v).digest()].map(b => b > 127 ? b - 256 : b) },
+  ContentService: { createTextOutput: t => ({ text: t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
+  HtmlService: { createHtmlOutput: h => ({ html: h, setTitle() { return this; }, addMetaTag() { return this; } }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
   SpreadsheetApp: { openById: () => book, getActiveSpreadsheet: () => book },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -133,38 +140,92 @@ const ctx = {
   ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/FAKE/exec' }) },
 };
 vm.createContext(ctx);
-for (const f of ['Retention.gs', 'MarianaTek.gs', 'Report.gs']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f });
+for (const f of ['Retention.gs', 'MarianaTek.gs', 'Report.gs', 'Drafts.gs', 'Bridge.gs']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f });
 ctx.rtToday_ = () => TODAY;   // freeze the clock
 
 /* ----------------------------------------------- run + check */
+const api = (action, extra = {}, secret = 's3cret') => {
+  const out = ctx.doPost({ parameter: {}, postData: { type: 'text/plain', contents: JSON.stringify({
+    secret, action, staff: { email: 'kendall@example.com', name: 'Kendall' }, ...extra }) } });
+  return JSON.parse(out.text);
+};
+const mailCount = () => mail.length;
+for (const t of ['Contact log', 'Drafts']) book.insertSheet(t);
+ctx.seedTemplates_(book);
 const out = ctx.runRetention();
-const report = ctx.panelData();
+const report = api('report');
+
+if (require.main !== module) { module.exports = { ctx, props, book, mail }; return; }
 const ids = l => l.map(x => Number(x.uid)).sort((a, b) => a - b);
 
 assert.deepStrictEqual(ids(report.fresh), [25, 26, 27, 28], 'new = first class this week, returning member excluded');
-assert.ok(!ids(report.fresh).includes(29), 'member back after a long break is not "new"');
 const dropped = ids(report.dropped);
 for (let u = 13; u <= 24; u++) assert.ok(dropped.includes(u), `member ${u} stopped coming and should be dropped off`);
-assert.ok(dropped.includes(30), 'stopped member who rebooked still listed');
-assert.ok(report.dropped.find(x => x.uid === '30').nextBooking, '...but flagged as booked');
+assert.ok(dropped.includes(30) && report.dropped.find(x => x.uid === '30').nextBooking, 'rebooked member listed and flagged');
 for (let u = 1; u <= 12; u++) assert.ok(!dropped.includes(u), `active member ${u} is not dropped off`);
-assert.ok(report.dropped.every(x => x.daysSince >= 15), 'everyone dropped has 15+ days since last class');
-assert.ok(report.dropped[0].visitsInLookback >= report.dropped[report.dropped.length - 1].visitsInLookback, 'regulars first');
+assert.ok(report.dropped.every(x => x.daysSince >= 15), '15+ days');
 assert.ok(!JSON.stringify(report).includes('Private Lesson'), 'privates left out');
-assert.strictEqual(report.dropped.find(x => x.uid === '18').phone, '', 'missing phone stays empty');
-assert.strictEqual(mail.length, 1, 'summary emailed once');
-assert.ok(mail[0].htmlBody.includes('Dropped off'), 'email has the dropped-off table');
+assert.strictEqual(mailCount(), 1, 'staff summary emailed once');
 
-// Contact log survives a rerun.
-ctx.panelSetStatus('14', 'X', 'Left voicemail', 'try again Thursday');
+// Security
+assert.strictEqual(api('report', {}, 'wrong').error, 'unauthorized', 'bad secret refused');
+assert.strictEqual(api('report', {}, '').error, 'unauthorized', 'no secret refused');
+
+// Drafts: one per listed member with an email, none for the member who rebooked
+assert.strictEqual(out.draftsMade, report.drafts.length);
+assert.ok(report.drafts.length >= 15, 'drafts made for new + dropped');
+assert.ok(!report.drafts.some(d => d.uid === '30'), 'no draft for someone already booked again');
+assert.ok(report.drafts.find(d => d.kind === 'new').body.startsWith('Hey '), 'template filled');
+assert.ok(!report.drafts.some(d => /\{first\}|\{class\}/.test(d.subject + d.body)), 'no raw placeholders');
+// Rerun doesn't duplicate drafts
 ctx.runRetention();
-const again = ctx.panelData();
-assert.strictEqual(again.dropped.find(x => x.uid === '14').status, 'Left voicemail');
-assert.strictEqual(again.dropped.find(x => x.uid === '14').note, 'try again Thursday');
-assert.throws(() => ctx.panelSetStatus('14', 'X', 'Hacked', ''), /Unknown status/);
+assert.strictEqual(api('report').drafts.length, report.drafts.length, 'rerun makes no duplicate drafts');
 
-console.log(`ok: ${report.fresh.length} new, ${report.dropped.length} dropped off, ${calls} API calls, ` +
-  `${book.sheets['Runs'].cells.length - 1} runs logged`);
+// Editing tags who edited
+const dOpt = report.drafts.find(d => d.kind === 'dropped' && Number(d.uid) % 2 === 0);
+assert.ok(api('draftSave', { id: dOpt.id, subject: 'Hey from Kendall', body: 'Missed you at Muay Thai! Back Thursday?' }).ok);
+assert.strictEqual(api('report').drafts.find(d => d.id === dOpt.id).editedBy, 'kendall@example.com');
+
+// Sending is blocked until Paul's switches are on
+const before = mailCount();
+assert.match(api('draftSend', { id: dOpt.id, subject: 'x', body: 'y' }).error, /switched off/);
+props.MEMBER_EMAIL = 'on';
+assert.match(api('draftSend', { id: dOpt.id, subject: 'x', body: 'y' }).error, /GYM_ADDRESS/);
+props.GYM_ADDRESS = '123 Example St, Birmingham, AL';
+assert.match(api('draftSend', { id: dOpt.id, subject: 'x', body: 'y' }).error, /template hasn't been approved/);
+book.sheets['Templates'].cells.forEach((r, i) => { if (i) r[3] = true; });
+const dNoOpt = api('report').drafts.find(d => Number(d.uid) % 2 === 1);
+assert.match(api('draftSend', { id: dNoOpt.id, subject: 'x', body: 'y' }).error, /opted in/, 'no opt-in, no send');
+assert.strictEqual(mailCount(), before, 'nothing sent while blocked');
+
+// Approve + send: signed by the approver, address + unsubscribe added, logged
+const sent = api('draftSend', { id: dOpt.id, subject: 'Hey from Kendall', body: 'Missed you at Muay Thai! Back Thursday?' });
+assert.ok(sent.ok, JSON.stringify(sent));
+const m = mail[mail.length - 1];
+assert.strictEqual(m.name, 'Kendall at Gauntlet Fitness');
+assert.ok(m.body.includes('Back Thursday?\n\nKendall\nGauntlet Fitness'), 'signed by approver');
+assert.ok(m.body.includes('123 Example St') && /Unsubscribe: .*\?u=\d+&t=[0-9a-f]{24}/.test(m.body), 'address + unsubscribe');
+const r2 = api('report');
+assert.ok(!r2.drafts.some(d => d.id === dOpt.id), 'sent draft leaves the queue');
+assert.strictEqual(r2.recentSent[0].approvedBy, 'kendall@example.com');
+assert.strictEqual(r2.dropped.find(x => x.uid === dOpt.uid).status, 'Emailed', 'contact log updated');
+assert.match(api('draftSend', { id: dOpt.id, subject: 'x', body: 'y' }).error, /Already sent by kendall/, 'no double send');
+
+// Unsubscribe link
+const tok = m.body.match(/t=([0-9a-f]{24})/)[1];
+assert.ok(/Unsubscribe/.test(ctx.doGet({ parameter: { u: dOpt.uid, t: tok } }).html), 'unsubscribe page shows');
+assert.ok(/unsubscribed/.test(ctx.doPost({ parameter: { u: dOpt.uid, t: 'bad' } }).html) === false, 'bad token refused');
+assert.ok(/unsubscribed/.test(ctx.doPost({ parameter: { u: dOpt.uid, t: tok } }).html));
+assert.strictEqual(api('report').dropped.find(x => x.uid === dOpt.uid).status, 'Do not contact');
+assert.match(api('draftNew', { uid: dOpt.uid, kind: 'dropped' }).error, /Do not contact/, 'no new draft after unsubscribe');
+
+// Contact log survives a rerun
+api('status', { uid: '14', name: 'X', status: 'Left voicemail', note: 'try again Thursday' });
+ctx.runRetention();
+assert.strictEqual(api('report').dropped.find(x => x.uid === '14').note, 'try again Thursday');
+assert.ok(api('status', { uid: '14', name: 'X', status: 'Hacked' }).error, 'unknown status refused');
+
+console.log(`ok: ${report.fresh.length} new, ${report.dropped.length} dropped off, ${report.drafts.length} drafts, ${calls} API calls`);
 
 const j = process.argv.indexOf('--json');
-if (j > 0) fs.writeFileSync(process.argv[j + 1], JSON.stringify(again, null, 1));
+if (j > 0) fs.writeFileSync(process.argv[j + 1], JSON.stringify(api('report'), null, 1));

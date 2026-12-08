@@ -1,7 +1,7 @@
 pack: gauntlet
 owner: Paul (Gauntlet Fitness)
 built_by: David Clark
-status: sandbox        # member-facing email stays off until Paul approves the templates
+status: sandbox        # member email sends only with MEMBER_EMAIL=on + approved templates + a staff approval
 industry_rules: [fitness]
 primary_metric: members_back_in_class   # dropped-off members who check in again within 30 days of outreach
 
@@ -34,8 +34,10 @@ agents:
     lookback_days: 60   # "was coming in" = at least one class in the last 60 days
     upcoming_days: 7    # flag dropped-off members who already booked again
     report_to: [Paul, David]
-    outputs: [panel, google_sheet, weekly_summary_email]
-    member_email: off   # phase 2: drafts from knowledge/retention-emails.md, approved in the panel
+    outputs: [coach_app_outreach, google_sheet, weekly_summary_email, member_email_drafts]
+    panel: Gauntlet Coach app -> Members -> Outreach (Google sign-in + RETENTION_STAFF)
+    approvers: [Paul, front desk, coaches]   # any one approval sends; signed by the approver
+    member_email: drafts only until Paul approves the Templates tab and sets MEMBER_EMAIL=on
   intake:         { enabled: false }
   email:          { enabled: false, approval: human }
   sms:            { enabled: false, approval: human }

@@ -5,20 +5,23 @@ Every Monday morning it pulls attendance from Mariana Tek and builds two lists:
 - **New:** first-ever checked-in class in the last 7 days
 - **Dropped off:** checked in at least once in the last 60 days, but no class in 15+ days
 
-The lists go to a Google Sheet, a phone-friendly panel where staff call, text or
-email each person and log what happened, and a summary email to whoever's on
-`REPORT_TO`. Notes and statuses carry over from week to week.
+Staff work the lists in the **Gauntlet Coach app, under Members → Outreach**. To get in, they sign in with Google and have to be on the app's `RETENTION_STAFF` list. From there they can:
 
-It's built in Google Apps Script, so it runs inside the client's Google account.
-There's no server to host and no member data in this repo.
+- call or text each person, or log how it went with a note
+- review the email drafts the agent wrote, edit them, and approve them
+
+Every email waits for a person to approve it, and it goes out signed with that person's name. The Google Sheet is the record behind the app, and a summary email goes to `REPORT_TO`.
+
+It's built in Google Apps Script, so it runs inside the client's Google account. There's no server to host, and no member data is stored in this repo.
 
 | File | What it does |
 |---|---|
-| `apps-script/MarianaTek.gs` | Read-only Mariana Tek connector (sessions, reservations, lifetime counts) |
-| `apps-script/Retention.gs` | The rules for new and dropped off. No network, so it can be tested |
-| `apps-script/Report.gs` | Weekly run, sheet tabs, summary email, panel endpoints, `setup()` |
-| `apps-script/panel.html` | The panel |
-| `test/harness.js` | Runs all of it in Node against a fake Mariana Tek and a fake sheet |
+| `apps-script/MarianaTek.gs` | Read-only Mariana Tek connector: sessions, reservations, lifetime counts |
+| `apps-script/Retention.gs` | The rules for "new" and "dropped off". It makes no network calls, so it can be tested |
+| `apps-script/Report.gs` | The weekly run, the sheet tabs, the staff summary and `setup()` |
+| `apps-script/Drafts.gs` | Email drafts, templates, sending rules and unsubscribe |
+| `apps-script/Bridge.gs` | The coach app's API (needs the secret) and the unsubscribe page |
+| `test/harness.js` | Runs everything in Node against a fake Mariana Tek and a fake sheet |
 
 ## How it decides
 
@@ -28,32 +31,37 @@ There's no server to host and no member data in this repo.
 - Dropped-off members who've already booked again stay on the list, tagged **Booked**, so nobody calls them for nothing.
 - The dropped-off list is sorted with regulars first, by classes in the last 60 days.
 
-## Setup (about 15 minutes, once)
+## Setup (about 20 minutes, once)
 
-Do this signed in as **Gauntlet's** Google account so the sheet and the weekly email belong to the business.
+Do this signed in as **Gauntlet's** Google account, so the sheet and the outgoing email belong to the business.
 
-1. Create a Google Sheet named **Gauntlet Retention**. Go to Extensions → Apps Script.
-2. Make one script file per `.gs` file here and paste in each one. Add an HTML file named `panel` and paste in `panel.html`. In Project Settings, tick "Show appsscript.json" and replace its contents with `appsscript.json`.
+1. Create a Google Sheet named **Gauntlet Retention**, then open Extensions → Apps Script.
+2. Make one script file for each `.gs` file here and paste it in. In Project Settings, tick "Show appsscript.json" and replace that file with `appsscript.json`.
 3. Project Settings → Script Properties:
 
    | Property | Value |
    |---|---|
    | `MT_API_KEY` | a **read-only** Admin API key from Mariana Tek |
-   | `MT_SUBDOMAIN` | `gauntletfitness` |
-   | `MT_LOCATION` | `48717` |
+   | `MT_SUBDOMAIN` / `MT_LOCATION` | `gauntletfitness` / `48717` |
    | `REPORT_TO` | Paul's and David's emails, comma-separated |
-   | `LAPSE_DAYS` / `NEW_WINDOW_DAYS` / `LOOKBACK_DAYS` | optional: 15 / 7 / 60 |
+   | `COACH_APP_URL` | the coach app link, used in the summary |
+   | `GYM_ADDRESS` | the street address, which goes in every member email |
+   | `REPLY_TO` | where member replies should land, for example the front desk inbox |
+   | `MEMBER_EMAIL` | leave it `off` until Paul has approved the templates |
 
-4. Run `setup` once from the editor and approve the permissions. This schedules the run for Mondays between 7 and 8am.
-5. Run `runRetention` once. The sheet should fill in and the summary email should arrive.
-6. Deploy → New deployment → Web app. The settings come from `appsscript.json`: execute as the user accessing it, open to anyone with a Google account. Copy the URL and add it to Paul's home screen.
-7. **Share the sheet** with each person who should use the panel, as Editor. Sharing is the lock: the panel runs as whoever opens it, so anyone the sheet isn't shared with gets an access error and sees no data.
+4. Run `setup` once and approve the permissions. It creates the tabs, seeds the two email templates as **unapproved**, schedules Mondays at 7–8am, and generates `BRIDGE_SECRET`.
+5. Deploy → New deployment → Web app, with Execute as **Me** and access set to **Anyone** (the settings in `appsscript.json`). Copy the `/exec` URL.
+6. In the coach app's settings on DigitalOcean, set `RETENTION_URL` to that URL and `RETENTION_SECRET` to the `BRIDGE_SECRET`. Then set up Google sign-in as the coach app's README describes.
+7. Run `runRetention` once to fill the lists.
+
+**Turning on member email (Paul):** edit the wording in the **Templates** tab, tick **Approved** next to each template, then set `MEMBER_EMAIL` to `on`. Even after that, each email still needs someone to tap Approve & send in the app.
+
+Rules every send has to pass: the member has an email address, isn't marked Not interested or Do not contact, hasn't unsubscribed, and has opted in to email in Mariana Tek. A missing opt-in counts as no; setting `REQUIRE_OPT_IN=off` changes that, but it's Paul's call. Each email also has to include the gym address and an unsubscribe link. Nobody can send the same reason email to the same person twice within 30 days.
 
 ## Phases
 
-1. **Now:** lists, panel, sheet and weekly summary. Staff reach out themselves.
-2. **Next:** email drafts from `packs/gauntlet/knowledge/retention-emails.md`. These go only to opted-in members, show in the panel as cards, and each one is sent only after someone approves it. Turned on with `AUTO_EMAIL=on` once Paul signs off on the templates.
-3. **Later:** measure the result. Track who came back within 30 days of being contacted. That's the pack's `primary_metric`.
+1. **Done:** the weekly lists, the Outreach module in the coach app, the contact log, and email drafts that send only after someone approves them.
+2. **Next:** measure results. Track who comes back within 30 days of being contacted; that's the pack's `primary_metric`.
 
 ## Test
 
