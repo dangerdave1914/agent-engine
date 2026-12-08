@@ -1,0 +1,37 @@
+pack: ethan-ibc
+owner: Ethan
+status: sandbox        # LOCKED to sandbox until his license is reinstated AND his agency signs off on approved-claims
+industry_rules: [insurance]
+primary_metric: cost_per_booked_call
+
+brand:
+  voice: CHANGE_ME
+  disclaimer: "CHANGE_ME — agency-required insurance disclaimer"
+
+intake:
+  collect: [name, email, phone, sms_opt_in, best_time, goal_free_text]   # no health or financial details
+  book_with: Ethan's calendar
+
+channels:
+  email: true
+  sms: false
+  meta_ads: true        # Special Ad Category: FINANCIAL_PRODUCTS_SERVICES
+  google_ads: true      # consumer-finance targeting limits; Financial Services Verification expected in the US in 2027
+  youtube: true
+  instagram: true
+
+agents:
+  intake:         { enabled: true,  approval: auto_low_risk }
+  email:          { enabled: true,  approval: human }
+  sms:            { enabled: false, approval: human }
+  ad-creative:    { enabled: true,  approval: human }
+  ad-analyst:     { enabled: true }
+  ad-strategist:  { enabled: true,  approval: human }
+  video-script:   { enabled: true,  approval: human }
+  video-packager: { enabled: true,  approval: human }
+
+go_live_checklist:
+  - license reinstated (verify on the state insurance department lookup)
+  - agency/carrier compliance approved approved-claims.md
+  - vault set up in Ethan's account
+  - data-access agreement signed

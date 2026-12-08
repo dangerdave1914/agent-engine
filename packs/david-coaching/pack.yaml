@@ -1,0 +1,40 @@
+pack: david-coaching
+owner: David Clark
+status: sandbox        # switch to live once the drafts look right
+industry_rules: [fitness]
+primary_metric: cost_per_booked_intro_session
+
+brand:
+  voice: direct, coach-to-athlete, MMA competitor since 2013, no hype
+  disclaimer: "Consult a physician before starting any training program."
+
+offer:
+  core: private Muay Thai / Jiu-Jitsu / fitness lessons at Gauntlet Fitness, Birmingham
+  remote_tier: between-session videos and training tips for busy, traveling clients
+  audience: busy professionals who travel often
+
+intake:
+  collect: [name, email, phone, sms_opt_in, best_time, goal_free_text, experience_level, travels_often]
+  book_with: David's private-lesson availability (fixed weekly slots)
+
+channels:
+  email: true
+  sms: false            # enable after opt-in capture + 10DLC
+  meta_ads: true        # small test budget; normal (non-special) ad category
+  google_ads: false
+  youtube: true
+  instagram: true
+
+agents:
+  intake:         { enabled: true,  approval: auto_low_risk }
+  email:          { enabled: true,  approval: human }
+  sms:            { enabled: false, approval: human }
+  ad-creative:    { enabled: true,  approval: human }
+  ad-analyst:     { enabled: true }
+  ad-strategist:  { enabled: true,  approval: human }
+  video-script:   { enabled: true,  approval: human }
+  video-packager: { enabled: true,  approval: human }
+
+vault:
+  type: sheets
+  credentials: David's own secret (he is the client here)

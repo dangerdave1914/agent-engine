@@ -1,0 +1,26 @@
+pack: mom-counseling
+owner: CHANGE_ME
+status: sandbox        # design only
+industry_rules: [health, hipaa, counseling-ethics]
+primary_metric: cost_per_booked_consultation
+
+intake:
+  # Collect the MINIMUM: no symptoms, diagnoses, or history through agents.
+  collect: [name, email, phone, best_time, preferred_contact_method]
+  book_with: practice scheduling system
+
+channels:
+  email: true           # appointment logistics only; never clinical content
+  sms: false
+  meta_ads: false       # health targeting is heavily restricted; decide later
+  google_ads: false
+  youtube: false
+  instagram: false
+
+agents:
+  intake: { enabled: true, approval: human }
+  email:  { enabled: true, approval: human }
+  # everything else off
+
+vault:
+  type: CHANGE_ME — must be a HIPAA-capable vendor that will sign a BAA

@@ -1,0 +1,26 @@
+pack: bar-app
+owner: David Clark
+status: sandbox        # design only
+industry_rules: [alcohol]
+primary_metric: cost_per_active_user   # or venue signups for B2B outreach
+
+audiences:
+  - patrons (21+)
+  - bar owners/venues (B2B)
+
+channels:
+  email: true
+  sms: false
+  meta_ads: true        # alcohol ads: 21+ targeting and country rules
+  google_ads: true      # alcohol policy: legal-age targeting, no glamorizing excess
+  youtube: true
+  instagram: true
+
+agents:
+  intake:         { enabled: true,  approval: auto_low_risk }
+  email:          { enabled: true,  approval: human }
+  ad-creative:    { enabled: true,  approval: human }
+  ad-analyst:     { enabled: true }
+  ad-strategist:  { enabled: true,  approval: human }
+  video-script:   { enabled: true,  approval: human }
+  video-packager: { enabled: true,  approval: human }

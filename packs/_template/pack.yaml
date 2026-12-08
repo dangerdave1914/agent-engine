@@ -1,0 +1,35 @@
+pack: CHANGE_ME
+owner: CHANGE_ME
+status: sandbox        # sandbox | live | paused
+industry_rules: []     # e.g. insurance, health, alcohol
+primary_metric: cost_per_booked_call
+
+brand:
+  voice: CHANGE_ME
+  disclaimer: ""
+
+intake:
+  collect: [name, email, phone, sms_opt_in, best_time, goal_free_text]
+  book_with: CHANGE_ME (calendar link or API)
+
+channels:
+  email: true
+  sms: false
+  meta_ads: false
+  google_ads: false
+  youtube: false
+  instagram: false
+
+agents:
+  intake:         { enabled: true,  approval: auto_low_risk }
+  email:          { enabled: true,  approval: human }
+  sms:            { enabled: false, approval: human }
+  ad-creative:    { enabled: false, approval: human }
+  ad-analyst:     { enabled: false }
+  ad-strategist:  { enabled: false, approval: human }
+  video-script:   { enabled: false, approval: human }
+  video-packager: { enabled: false, approval: human }
+
+vault:
+  type: CHANGE_ME      # postgres | sheets | drive
+  credentials: client-held secret (never committed)
