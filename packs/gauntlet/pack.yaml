@@ -1,0 +1,45 @@
+pack: gauntlet
+owner: Paul (Gauntlet Fitness)
+built_by: David Clark
+status: sandbox        # member-facing email stays off until Paul approves the templates
+industry_rules: [fitness]
+primary_metric: members_back_in_class   # dropped-off members who check in again within 30 days of outreach
+
+brand:
+  voice: friendly, coach-to-member, short, no guilt-tripping
+  disclaimer: ""
+  address: CHANGE_ME (required in every member email)
+
+source:
+  system: mariana_tek
+  tenant: gauntletfitness.marianatek.com
+  location: 48717
+  key: read-only Admin API key, held in Gauntlet's Apps Script properties (never committed)
+
+channels:
+  email: false          # member email: off until phase 2 is approved
+  sms: false
+  meta_ads: false
+  google_ads: false
+  youtube: false
+  instagram: false
+
+agents:
+  retention:
+    enabled: true
+    approval: human     # phase 2 email drafts each need a tap; never auto
+    schedule: Mondays 7-8am Central
+    lapse_days: 15      # no checked-in class in 15+ days = dropped off
+    new_window_days: 7  # first-ever class in the last 7 days = new
+    lookback_days: 60   # "was coming in" = at least one class in the last 60 days
+    upcoming_days: 7    # flag dropped-off members who already booked again
+    report_to: [Paul, David]
+    outputs: [panel, google_sheet, weekly_summary_email]
+    member_email: off   # phase 2: drafts from knowledge/retention-emails.md, approved in the panel
+  intake:         { enabled: false }
+  email:          { enabled: false, approval: human }
+  sms:            { enabled: false, approval: human }
+
+vault:
+  type: sheets          # "Gauntlet Retention" Google Sheet in Gauntlet's own Google account
+  credentials: client-held (Apps Script Script Properties); David's access is as a shared editor
