@@ -21,6 +21,7 @@ Rejected cards go back to `draft` with the reviewer's note, which the agent uses
 | Video script | video-script | Approve / Edit / Reject |
 | Video package | video-packager | Choose Short / Full / Both / Reel, then Publish |
 | Weekly report | ad-analyst | Read only |
+| Thread briefing | briefer | Brief / Full / Verbatim / Listen (see briefings.md) |
 
 ## Video pipeline
 script approved -> owner films -> uploads the file to the panel -> packager writes title, description, tags and disclaimer -> owner picks the format -> publish

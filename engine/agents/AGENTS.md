@@ -11,6 +11,7 @@ Each agent is generic and reads its behavior from the active pack's `pack.yaml` 
 | ad-analyst | Weekly performance, optimized for the pack's `primary_metric` | ad platform reports, vault outcomes | vault report (aggregate only) |
 | ad-strategist | Next tests and budget proposals | analyst report, ops history | panel cards, ops log |
 | video-script | Short-form scripts in the owner's voice | knowledge/, approved-claims, top performers | panel cards |
+| briefer | Turns any lead thread into a briefing for the owner, with every claim linked to its source message | vault messages, approved-claims | panel briefing (not stored in repo) |
 | video-packager | Title, description, tags, disclaimer; format choice | approved script, pack.brand | panel card -> publish |
 
 ## Shared contract
