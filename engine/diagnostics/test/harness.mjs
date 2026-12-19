@@ -16,7 +16,7 @@ import { handle } from '../worker/src/app.js';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const W = path.join(ROOT, 'worker');
 const read = p => fs.readFileSync(path.join(W, p), 'utf8');
-const pages = Object.fromEntries(['form', 'admin', 'login', 'home', 'styles', 'shim'].map(n => [n, read(`src/pages/${n}.html`)]));
+const pages = Object.fromEntries(['form', 'admin', 'login', 'home', 'styles', 'shim', 'logo'].map(n => [n, read(`src/pages/${n}.html`)]));
 
 /* ------------------------------------------------------------ D1 on SQLite */
 function fakeD1() {

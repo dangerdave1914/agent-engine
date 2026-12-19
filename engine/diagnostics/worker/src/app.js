@@ -349,6 +349,7 @@ function fill(tpl, vars, pages) {
   return tpl
     .replace('{{STYLES}}', pages.styles)
     .replace('{{SHIM}}', pages.shim)
+    .replace('{{LOGO}}', pages.logo)
     .replace(/\{\{JS:(\w+)\}\}/g, (_, k) => JSON.stringify(String(vars[k] ?? '')).replace(/</g, '\\u003c'))
     .replace(/\{\{(\w+)\}\}/g, (_, k) => String(vars[k] ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
 }

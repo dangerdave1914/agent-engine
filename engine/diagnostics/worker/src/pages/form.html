@@ -8,7 +8,7 @@
   {{SHIM}}
 </head>
 <body>
-<div class="wrap" id="app"><p class="lead">Loading…</p></div>
+<div class="wrap">{{LOGO}}<div id="app"><p class="lead">Loading…</p></div></div>
 <script>
 var TOKEN = {{JS:TOKEN}};
 var STATE = null, ANS = {};
@@ -48,6 +48,9 @@ function render(note) {
   var stage = v.stages.filter(function (s) { return s.id === STATE.stageId; })[0];
   var idx = v.stages.indexOf(stage);
   nodes.push(el('p', { 'class': 'lead', text: 'Part ' + (idx + 1) + ' of ' + v.stages.length + ': ' + stage.title }));
+  if (v.stages.length > 1) nodes.push(el('div', { 'class': 'progress', 'aria-hidden': 'true' }, v.stages.map(function (s, i) {
+    return el('span', { 'class': STATE.status[s.id] === 'submitted' ? 'done' : (i === idx ? 'now' : '') });
+  })));
   if (stage.intro) nodes.push(el('p', { text: stage.intro }));
   if (SR) nodes.push(el('p', { 'class': 'help', text: 'Tip: tap 🎤 next to any answer to speak instead of typing.' }));
   if (note) nodes.push(note);
@@ -59,7 +62,7 @@ function render(note) {
   var msg = el('div', { id: 'msg' });
   nodes.push(msg);
   nodes.push(el('div', { 'class': 'bar' }, [
-    el('button', { 'class': 'btn ghost', text: 'Save and finish later', on: { click: function () { save(stage, false); } } }),
+    el('button', { 'class': 'btn ghost', text: 'Save for later', on: { click: function () { save(stage, false); } } }),
     el('button', { 'class': 'btn', text: 'Submit this part', on: { click: function () { save(stage, true); } } })
   ]));
   nodes.push(requestBox(), standingBox());
