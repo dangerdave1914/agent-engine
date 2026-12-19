@@ -40,9 +40,13 @@ The database already exists and has its tables. Fuad is already loaded.
 
 From then on, every push to `main` that touches the worker deploys automatically.
 
-### Optional: email notifications
-Without this, everything works; you just check the dashboard. With it, you get an email when a client submits a stage or sends a request, and the **Email link** button appears.
-Sign up at resend.com, verify a domain you own, then add these to the worker: `RESEND_API_KEY` (secret), `MAIL_FROM` (e.g. `David Clark <intake@yourdomain.com>`), `OWNER_EMAIL` (your inbox).
+### Email alerts with answer transcripts
+When a client submits a part, you get an email with every question and their answer, plus an **Open profile** button. New requests come the same way.
+1. Sign up free at resend.com with **dangerdave1914@gmail.com** (alerts can only go to your Resend login email until you verify a domain).
+2. In Resend: **API Keys → Create API key** (Sending access). Copy it.
+3. In Cloudflare: client-intake → **Settings → Variables and Secrets → Add** → type **Secret**, name `RESEND_API_KEY`, paste the key. Save.
+
+The first alert may land in spam; mark it "Not spam" once. To email clients their link from the dashboard, verify a domain in Resend and add `MAIL_FROM` (e.g. `David Clark <intake@yourdomain.com>`).
 
 ## New client
 1. Ask Claude: *"Make a diagnostic checklist for <client> in engine/diagnostics/schema.md format,"* plus what you know.

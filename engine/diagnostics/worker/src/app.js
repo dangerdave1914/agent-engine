@@ -114,9 +114,12 @@ const CLIENT_API = {
     await env.DB.batch(stmts);
     if (!submit) return { ok: true, saved: true };
     const open = currentStage(c, next);
+    const who = `${row.name}${row.business ? ' (' + row.business + ')' : ''}`;
+    const nextLine = open ? `"${open.title}" is now open for them.` : 'Nothing else is open. Release the next part from your dashboard when you\'re ready.';
+    const profile = new URL(request.url).origin + '/admin#' + row.slug;
     await notify(env, `${row.name} submitted: ${stage.title}`,
-      `${row.name}${row.business ? ' (' + row.business + ')' : ''} finished "${stage.title}".\n\n` +
-      (open ? `"${open.title}" is now open for them.` : 'Nothing else is open. Release the next stage from your dashboard when you\'re ready.'));
+      `${who} finished "${stage.title}". ${nextLine}\n\n${transcriptText(stage, answers)}\n\nProfile: ${profile}`,
+      emailHtml(`${who} finished “${stage.title}”`, nextLine, transcriptHtml(stage, answers), profile));
     return { ok: true, submitted: true, nextOpen: !!open };
   },
 
@@ -136,7 +139,10 @@ const CLIENT_API = {
       env.DB.prepare('INSERT INTO requests (slug, at, request, urgency, status) VALUES (?, ?, ?, ?, ?)').bind(row.slug, iso(), text, urgency, 'new'),
       logStmt(env, row.slug, 'request', urgency)
     ]);
-    await notify(env, `New request from ${row.name} (${urgency})`, `${row.name}${row.business ? ' (' + row.business + ')' : ''} sent a new request:\n\n${text}`);
+    const profile = new URL(request.url).origin + '/admin#' + row.slug;
+    await notify(env, `New request from ${row.name} (${urgency})`,
+      `${row.name}${row.business ? ' (' + row.business + ')' : ''} sent a new request (${urgency}):\n\n${text}\n\nProfile: ${profile}`,
+      emailHtml(`New request from ${row.name}`, `How soon: ${urgency}`, `<p style="white-space:pre-wrap;margin:0">${esc(text)}</p>`, profile));
     return { ok: true };
   }
 };
@@ -181,7 +187,7 @@ const ADMIN_API = {
     return {
       client: c.client, checklist: c, status, overall: overallStatus(c, status),
       answers: await allAnswers(env, slug), notes: r.notes, email: r.email,
-      canEmail: mailReady(env) && !!r.email,
+      canEmail: clientMailReady(env) && !!r.email,
       link: clientLink(request, r.token), requests: reqs.results, log: log.results
     };
   },
@@ -206,7 +212,7 @@ const ADMIN_API = {
 
   async adminEmailLink(env, request, slug) {
     const r = await clientBySlug(env, slug);
-    if (!mailReady(env)) throw new UserError('Email isn\'t set up yet. Copy the link and text it instead.');
+    if (!clientMailReady(env)) throw new UserError('Emailing clients needs a verified domain in Resend. Copy the link and text it instead.');
     if (!r.email) throw new UserError('No email on file for this client.');
     const stage = currentStage(JSON.parse(r.checklist), JSON.parse(r.status));
     if (!stage) throw new UserError('No stage is open right now.');
@@ -309,21 +315,54 @@ function setCookie(v) { return `${COOKIE}=${v}; Path=/; HttpOnly; Secure; SameSi
 function clearCookie() { return `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`; }
 
 /* ---- optional email through Resend (resend.com). Without RESEND_API_KEY it quietly does nothing. */
-function mailReady(env) { return !!(env.RESEND_API_KEY && env.MAIL_FROM); }
+// Notifications to David work with just RESEND_API_KEY + OWNER_EMAIL, sent from Resend's test
+// address (which can only deliver to the Resend account's own email). Emailing clients needs MAIL_FROM
+// on a domain verified in Resend.
+const TEST_FROM = 'Polysapio Intake <onboarding@resend.dev>';
+function clientMailReady(env) { return !!(env.RESEND_API_KEY && env.MAIL_FROM); }
 
-async function sendMail(env, to, subject, text) {
-  if (!mailReady(env) || !to) return false;
+async function sendMail(env, to, subject, text, html) {
+  if (!env.RESEND_API_KEY || !to) return false;
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text, reply_to: env.OWNER_EMAIL || undefined })
+      body: JSON.stringify({ from: env.MAIL_FROM || TEST_FROM, to: [to], subject, text, html: html || undefined, reply_to: env.OWNER_EMAIL || undefined })
     });
     return res.ok;
   } catch (e) { console.error('mail failed', e); return false; }
 }
 
-function notify(env, subject, text) { return sendMail(env, env.OWNER_EMAIL, subject, text); }
+function notify(env, subject, text, html) { return sendMail(env, env.OWNER_EMAIL, subject, text, html); }
+
+/* ---- answer transcripts for notification emails */
+function esc(v) { return String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+
+function transcriptText(stage, answers) {
+  const L = [];
+  for (const sec of stage.sections) {
+    if (sec.title) L.push('', sec.title.toUpperCase());
+    for (const q of sec.questions) L.push('', 'Q: ' + q.label, 'A: ' + (answers[q.id] || '(no answer)'));
+  }
+  return L.join('\n').trim();
+}
+
+function transcriptHtml(stage, answers) {
+  return stage.sections.map(sec =>
+    (sec.title ? `<h3 style="font:600 14px/1.4 Arial,sans-serif;color:#4B3D57;margin:22px 0 8px">${esc(sec.title)}</h3>` : '') +
+    sec.questions.map(q => `<div style="margin:0 0 14px"><div style="font:600 15px/1.4 Arial,sans-serif;color:#1F1229">${esc(q.label)}</div>` +
+      `<div style="font:15px/1.5 Arial,sans-serif;color:${answers[q.id] ? '#1F1229' : '#76687F'};white-space:pre-wrap;margin-top:3px">${answers[q.id] ? esc(answers[q.id]) : '<i>No answer</i>'}</div></div>`).join('')
+  ).join('');
+}
+
+function emailHtml(title, sub, body, link) {
+  return `<div style="background:#FBF8F4;padding:24px 12px"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;border:1px solid #E7DFE8">` +
+    `<div style="height:4px;border-radius:4px;margin-bottom:18px;background:linear-gradient(90deg,#5E2E99,#C2579C,#F6CB86,#EC7B34)"></div>` +
+    `<h2 style="font:700 20px/1.3 Arial,sans-serif;color:#1F1229;margin:0 0 6px">${esc(title)}</h2>` +
+    `<p style="font:15px/1.5 Arial,sans-serif;color:#4B3D57;margin:0 0 18px">${esc(sub)}</p>${body}` +
+    `<p style="margin:24px 0 0"><a href="${esc(link)}" style="display:inline-block;background:#2E1640;color:#fff;text-decoration:none;font:600 15px Arial,sans-serif;padding:12px 18px;border-radius:10px">Open profile</a></p>` +
+    `</div></div>`;
+}
 
 /* ---- responses */
 const SECURITY = {

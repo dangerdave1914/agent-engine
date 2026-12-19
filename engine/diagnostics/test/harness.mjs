@@ -153,12 +153,31 @@ await check('submit stage 1 with email on: owner notified, manual stage 2 stays 
   assert.match((await ok('adminList', ['']))[0].status, /Waiting on you/);
 });
 
+await check('alerts with only an API key: sent from Resend test address with a full transcript', async () => {
+  const c = JSON.parse(fuad); c.client.slug = 'mail-test';
+  await ok('adminCreate', ['', JSON.stringify(c)]);
+  const t = (await ok('adminProfile', ['', 'mail-test'])).link.split('/c/')[1];
+  const envKeyOnly = { ...env, RESEND_API_KEY: 're_test', OWNER_EMAIL: 'david@example.com' };
+  mail.length = 0;
+  await ok('clientSave', [t, 'pre', { invoicing_tool: 'Paper', inventory_tool: 'In my head', top_problem: 'Quotes <take> forever' }, true], { auth: false, e: envKeyOnly });
+  assert.strictEqual(mail.length, 1);
+  const m = mail[0].body;
+  assert.strictEqual(m.from, 'Polysapio Intake <onboarding@resend.dev>');
+  assert.deepStrictEqual([...m.to], ['david@example.com']);
+  assert(m.text.includes('Q: What do you use to make invoices?\nA: Paper'));
+  assert(m.text.includes('A: (no answer)'));
+  assert(m.text.includes('/admin#mail-test'));
+  assert(m.html.includes('Quotes &lt;take&gt; forever') && !m.html.includes('<take>'), 'answers are escaped in HTML');
+  assert.strictEqual((await ok('adminProfile', ['', 'mail-test'], { e: envKeyOnly })).canEmail, false, 'client email needs a verified MAIL_FROM');
+  await ok('adminDelete', ['', 'mail-test']);
+});
+
 await check('without email configured, nothing is sent and the email button is hidden', async () => {
   mail.length = 0;
   await ok('clientRequest', [token, 'test without mail', 'Soon'], { auth: false });
   assert.strictEqual(mail.length, 0);
   assert.strictEqual((await ok('adminProfile', ['', 'fuad-shunnarah'])).canEmail, false);
-  assert((await call('adminEmailLink', ['', 'fuad-shunnarah'])).error.includes('isn\'t set up'));
+  assert((await call('adminEmailLink', ['', 'fuad-shunnarah'])).error.includes('verified domain'));
 });
 
 await check('release stage 2, client sees it, submit completes', async () => {

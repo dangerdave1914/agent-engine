@@ -164,7 +164,7 @@ function profile(slug) {
   });
 }
 
-home();
+if (location.hash.length > 1) profile(decodeURIComponent(location.hash.slice(1))); else home();
 </script>
 </body>
 </html>
