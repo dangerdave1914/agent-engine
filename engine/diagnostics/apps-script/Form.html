@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+<div class="wrap" id="app"><p class="lead">Loading…</p></div>
+<script>
+var TOKEN = <?= token ?>;
+var STATE = null, ANS = {};
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+var activeRec = null;
+
+function el(tag, attrs, kids) {
+  var e = document.createElement(tag);
+  Object.keys(attrs || {}).forEach(function (k) {
+    if (k === 'text') e.textContent = attrs[k];
+    else if (k === 'on') Object.keys(attrs.on).forEach(function (ev) { e.addEventListener(ev, attrs.on[ev]); });
+    else e.setAttribute(k, attrs[k]);
+  });
+  (kids || []).forEach(function (c) { if (c) e.appendChild(c); });
+  return e;
+}
+
+function load() {
+  google.script.run.withSuccessHandler(function (s) { STATE = s; ANS = s.answers || {}; render(); })
+    .withFailureHandler(function (e) { show([el('div', { 'class': 'msg err', text: e.message })]); })
+    .clientLoad(TOKEN);
+}
+
+function show(nodes) { var a = document.getElementById('app'); a.innerHTML = ''; nodes.forEach(function (n) { a.appendChild(n); }); }
+
+function render(note) {
+  var v = STATE.view, nodes = [];
+  nodes.push(el('h1', { text: 'Hi ' + v.client.name }));
+  if (!STATE.stageId) {
+    var allDone = v.stages.every(function (s) { return STATE.status[s.id] === 'submitted'; });
+    nodes.push(el('div', { 'class': 'card' }, [el('p', { text: allDone
+      ? 'All done. Thank you, that\'s everything I need.'
+      : 'Thanks, I have what I need for now. I\'ll send the next part after we meet.' })]));
+    nodes.push(requestBox(), standingBox());
+    return show(nodes);
+  }
+  var stage = v.stages.filter(function (s) { return s.id === STATE.stageId; })[0];
+  var idx = v.stages.indexOf(stage);
+  nodes.push(el('p', { 'class': 'lead', text: 'Part ' + (idx + 1) + ' of ' + v.stages.length + ': ' + stage.title }));
+  if (stage.intro) nodes.push(el('p', { text: stage.intro }));
+  if (SR) nodes.push(el('p', { 'class': 'help', text: 'Tip: tap 🎤 next to any answer to speak instead of typing.' }));
+  if (note) nodes.push(note);
+  nodes.push(aiPanel());
+  stage.sections.forEach(function (sec) {
+    if (sec.title) nodes.push(el('h2', { text: sec.title }));
+    sec.questions.forEach(function (q) { nodes.push(question(q)); });
+  });
+  var msg = el('div', { id: 'msg' });
+  nodes.push(msg);
+  nodes.push(el('div', { 'class': 'bar' }, [
+    el('button', { 'class': 'btn ghost', text: 'Save and finish later', on: { click: function () { save(stage, false); } } }),
+    el('button', { 'class': 'btn', text: 'Submit this part', on: { click: function () { save(stage, true); } } })
+  ]));
+  nodes.push(requestBox(), standingBox());
+  show(nodes);
+}
+
+function copyText(text, btn) {
+  var done = function () { var t = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = t; }, 1500); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () { prompt('Copy this:', text); });
+  else prompt('Copy this:', text);
+}
+
+/* Answer with your own AI: copy a prompt, talk to your AI, paste its answer back. */
+function aiPanel() {
+  var paste = el('textarea', { placeholder: 'Paste your AI\'s reply here' });
+  var out = el('div');
+  var copyBtn = el('button', { type: 'button', 'class': 'btn ghost', text: '1. Copy prompt for your AI' });
+  copyBtn.addEventListener('click', function () { copyText(STATE.aiPrompt, copyBtn); });
+  var fillBtn = el('button', { type: 'button', 'class': 'btn', text: '3. Fill my answers' });
+  fillBtn.addEventListener('click', function () {
+    fillBtn.disabled = true;
+    google.script.run.withSuccessHandler(function (r) {
+      fillBtn.disabled = false;
+      if (r.error) { out.className = 'msg err'; out.textContent = r.error; return; }
+      Object.keys(r.answers).forEach(function (k) { ANS[k] = r.answers[k]; });
+      render(el('div', { 'class': 'msg ok', text: 'Filled ' + r.filled + ' answers from your AI. Look them over, change anything you like, then submit.' }));
+    }).withFailureHandler(function (e) { fillBtn.disabled = false; out.className = 'msg err'; out.textContent = e.message; })
+      .clientParseAI(TOKEN, paste.value);
+  });
+  return el('details', { 'class': 'card' }, [
+    el('summary', { style: 'font-weight:600;cursor:pointer', text: 'Prefer to talk it through? Answer with your own AI' }),
+    el('p', { 'class': 'help', text: 'Use ChatGPT, Claude, Gemini or any AI app you already have. Its voice mode handles speech well. Your answers fill in below for you to review, and nothing is sent until you tap Submit.' }),
+    el('ol', {}, [
+      el('li', { text: 'Copy the prompt and paste it into your AI app.' }),
+      el('li', { text: 'Answer its questions out loud or by typing. At the end it gives you a block of answers.' }),
+      el('li', { text: 'Copy that whole reply, paste it below, and tap Fill my answers.' })
+    ]),
+    el('div', { 'class': 'row' }, [copyBtn]),
+    el('div', { style: 'margin-top:10px' }, [paste]),
+    el('div', { 'class': 'row', style: 'margin-top:10px' }, [fillBtn]),
+    out
+  ]);
+}
+
+/* Ongoing channel: new ideas or pain points, any time. */
+function requestBox() {
+  var ta = el('textarea', { placeholder: 'What\'s slowing you down, or what would you like automated?' });
+  var urg = el('select', { style: 'padding:10px;border-radius:8px;border:1px solid var(--line);font:inherit' },
+    ['Whenever', 'Soon', 'Urgent'].map(function (u) { return el('option', { value: u, text: u }); }));
+  var out = el('div');
+  var send = el('button', { type: 'button', 'class': 'btn', text: 'Send to ' + STATE.owner.split(' ')[0] });
+  send.addEventListener('click', function () {
+    if (!ta.value.trim()) return;
+    send.disabled = true;
+    google.script.run.withSuccessHandler(function () {
+      send.disabled = false; ta.value = ''; out.className = 'msg ok'; out.textContent = 'Sent. I\'ll get back to you.';
+    }).withFailureHandler(function (e) { send.disabled = false; out.className = 'msg err'; out.textContent = e.message; })
+      .clientRequest(TOKEN, ta.value, urg.value);
+  });
+  var field = el('div', { 'class': 'field' + (SR ? ' has-mic' : '') }, [ta, SR ? micButton(ta, 'request') : null]);
+  return el('div', { 'class': 'card' }, [
+    el('h2', { text: 'Got a new idea or problem?', style: 'margin-top:0' }),
+    el('p', { 'class': 'help', text: 'This link stays open. Anytime something new comes up, describe it here and it comes straight to me.' }),
+    field,
+    el('div', { 'class': 'row', style: 'margin-top:10px' }, [el('span', { 'class': 'help', text: 'How soon?' }), urg, send]),
+    out
+  ]);
+}
+
+function standingBox() {
+  var b = el('button', { type: 'button', 'class': 'btn ghost', text: 'Copy setup for your AI' });
+  b.addEventListener('click', function () { copyText(STATE.standingPrompt, b); });
+  return el('details', { 'class': 'card' }, [
+    el('summary', { style: 'font-weight:600;cursor:pointer', text: 'Connect your AI to ' + STATE.owner.split(' ')[0] }),
+    el('p', { 'class': 'help', text: 'Paste this once into your AI app\'s memory or custom instructions. Whenever you mention a problem it could help with, it will offer to write it up and remind you to send it here.' }),
+    el('div', { 'class': 'row' }, [b])
+  ]);
+}
+
+function question(q) {
+  var card = el('div', { 'class': 'card', id: 'q-' + q.id });
+  card.appendChild(el('label', { 'class': 'q', text: q.label }, [q.required ? el('span', { 'class': 'req', text: ' *' }) : null]));
+  if (q.help) card.appendChild(el('p', { 'class': 'help', text: q.help }));
+  var cur = ANS[q.id] || '';
+  if (q.type === 'text' || q.type === 'number' || q.type === 'long') {
+    var input = q.type === 'long' ? el('textarea', {}) : el('input', { type: q.type === 'number' ? 'number' : 'text' });
+    input.value = cur;
+    input.addEventListener('input', function () { ANS[q.id] = input.value; });
+    var field = el('div', { 'class': 'field' + (SR && q.type !== 'number' ? ' has-mic' : '') }, [input]);
+    if (SR && q.type !== 'number') field.appendChild(micButton(input, q.id));
+    card.appendChild(field);
+  } else if (q.type === 'yesno') {
+    var wrap = el('div', { 'class': 'yn' });
+    ['Yes', 'No'].forEach(function (opt) {
+      var b = el('button', { type: 'button', text: opt, 'class': cur === opt ? 'sel' : '' });
+      b.addEventListener('click', function () {
+        ANS[q.id] = opt; Array.prototype.forEach.call(wrap.children, function (x) { x.className = ''; }); b.className = 'sel';
+      });
+      wrap.appendChild(b);
+    });
+    card.appendChild(wrap);
+  } else {
+    var multi = q.type === 'multi';
+    var picked = cur ? cur.split('; ') : [];
+    var otherVal = picked.filter(function (p) { return q.options.indexOf(p) < 0; }).join('; ');
+    var opts = el('div', { 'class': 'opts' });
+    var otherBox = null;
+    q.options.forEach(function (opt) {
+      var isOther = opt === 'Other';
+      var inp = el('input', { type: multi ? 'checkbox' : 'radio', name: 'q-' + q.id, value: opt });
+      if (picked.indexOf(opt) >= 0 || (isOther && otherVal)) inp.checked = true;
+      inp.addEventListener('change', collect);
+      opts.appendChild(el('label', {}, [inp, el('span', { text: opt })]));
+      if (isOther) {
+        otherBox = el('input', { type: 'text', placeholder: 'Tell me more' });
+        otherBox.value = otherVal;
+        (function (otherInp) {
+          otherBox.addEventListener('input', function () { if (otherBox.value.trim()) otherInp.checked = true; collect(); });
+        })(inp);
+        opts.appendChild(el('div', { 'class': 'field' + (SR ? ' has-mic' : '') }, [otherBox, SR ? micButton(otherBox, q.id) : null]));
+      }
+    });
+    function collect() {
+      var vals = [];
+      Array.prototype.forEach.call(opts.querySelectorAll('input[name="q-' + q.id + '"]'), function (i) {
+        if (!i.checked) return;
+        if (i.value === 'Other') { if (otherBox && otherBox.value.trim()) vals.push(otherBox.value.trim()); else vals.push('Other'); }
+        else vals.push(i.value);
+      });
+      ANS[q.id] = vals.join('; ');
+    }
+    card.appendChild(opts);
+  }
+  return card;
+}
+
+function micButton(input, qid) {
+  var b = el('button', { type: 'button', 'class': 'mic', 'aria-label': 'Speak your answer', text: '🎤' });
+  b.addEventListener('click', function () {
+    if (activeRec) { activeRec.stop(); return; }
+    var rec = new SR();
+    rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = true;
+    var base = input.value ? input.value.replace(/\s*$/, ' ') : '';
+    rec.onresult = function (ev) {
+      var finalText = '', interim = '';
+      for (var i = 0; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript; else interim += ev.results[i][0].transcript;
+      }
+      input.value = base + finalText + interim;
+      input.dispatchEvent(new Event('input'));
+    };
+    rec.onend = function () { b.className = 'mic'; activeRec = null; };
+    rec.onerror = function (ev) {
+      b.className = 'mic'; activeRec = null;
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
+        // Mic blocked on this browser: hide the buttons and point to keyboard dictation instead.
+        SR = null;
+        document.querySelectorAll('.mic').forEach(function (m) { m.remove(); });
+        document.querySelectorAll('.has-mic').forEach(function (f) { f.classList.remove('has-mic'); });
+        var m = document.getElementById('msg');
+        if (m) {
+          m.className = 'msg err';
+          m.textContent = 'The mic button isn\'t available in this browser. To speak your answers, tap the 🎤 on your phone\'s keyboard instead, or use "Answer with your own AI" at the top.';
+        }
+      }
+    };
+    rec.start(); activeRec = rec; b.className = 'mic on';
+  });
+  return b;
+}
+
+function save(stage, submit) {
+  if (activeRec) activeRec.stop();
+  var btns = document.querySelectorAll('.bar .btn');
+  Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
+  document.querySelectorAll('.missing').forEach(function (n) { n.classList.remove('missing'); });
+  google.script.run.withSuccessHandler(function (r) {
+    Array.prototype.forEach.call(btns, function (b) { b.disabled = false; });
+    var msg = document.getElementById('msg');
+    if (!r.ok && r.missing) {
+      r.missing.forEach(function (id) { var c = document.getElementById('q-' + id); if (c) c.classList.add('missing'); });
+      msg.className = 'msg err'; msg.textContent = 'A few required questions (marked in red) still need an answer.';
+      var first = document.getElementById('q-' + r.missing[0]); if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (r.submitted) { load(); window.scrollTo(0, 0); return; }
+    msg.className = 'msg ok'; msg.textContent = 'Saved. You can close this page and come back to the same link anytime.';
+  }).withFailureHandler(function (e) {
+    Array.prototype.forEach.call(btns, function (b) { b.disabled = false; });
+    var msg = document.getElementById('msg'); msg.className = 'msg err'; msg.textContent = e.message;
+  }).clientSave(TOKEN, stage.id, ANS, submit);
+}
+
+load();
+</script>
+</body>
+</html>
