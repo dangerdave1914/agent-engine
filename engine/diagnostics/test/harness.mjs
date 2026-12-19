@@ -147,7 +147,7 @@ await check('submit stage 1 with email on: owner notified, manual stage 2 stays 
   assert(r.submitted && !r.nextOpen);
   assert.strictEqual(mail.length, 1);
   assert.strictEqual(mail[0].body.to[0], 'david@example.com');
-  assert(mail[0].body.subject.includes('Before we meet'));
+  assert(mail[0].body.subject.startsWith('Polysapio:') && mail[0].body.subject.includes('Before we meet'));
   assert.strictEqual((await ok('clientLoad', [token], { auth: false })).stageId, null);
   assert((await call('clientSave', [token, 'pre', {}, false], { auth: false })).error.includes('already submitted'));
   assert.match((await ok('adminList', ['']))[0].status, /Waiting on you/);

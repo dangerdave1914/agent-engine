@@ -117,8 +117,8 @@ const CLIENT_API = {
     const who = `${row.name}${row.business ? ' (' + row.business + ')' : ''}`;
     const nextLine = open ? `"${open.title}" is now open for them.` : 'Nothing else is open. Release the next part from your dashboard when you\'re ready.';
     const profile = new URL(request.url).origin + '/admin#' + row.slug;
-    await notify(env, `${row.name} submitted: ${stage.title}`,
-      `${who} finished "${stage.title}". ${nextLine}\n\n${transcriptText(stage, answers)}\n\nProfile: ${profile}`,
+    await notify(env, `Polysapio: ${row.name} submitted ${stage.title}`,
+      `POLYSAPIO\n\n${who} finished "${stage.title}". ${nextLine}\n\n${transcriptText(stage, answers)}\n\nProfile: ${profile}`,
       emailHtml(`${who} finished “${stage.title}”`, nextLine, transcriptHtml(stage, answers), profile));
     return { ok: true, submitted: true, nextOpen: !!open };
   },
@@ -140,8 +140,8 @@ const CLIENT_API = {
       logStmt(env, row.slug, 'request', urgency)
     ]);
     const profile = new URL(request.url).origin + '/admin#' + row.slug;
-    await notify(env, `New request from ${row.name} (${urgency})`,
-      `${row.name}${row.business ? ' (' + row.business + ')' : ''} sent a new request (${urgency}):\n\n${text}\n\nProfile: ${profile}`,
+    await notify(env, `Polysapio: new request from ${row.name} (${urgency})`,
+      `POLYSAPIO\n\n${row.name}${row.business ? ' (' + row.business + ')' : ''} sent a new request (${urgency}):\n\n${text}\n\nProfile: ${profile}`,
       emailHtml(`New request from ${row.name}`, `How soon: ${urgency}`, `<p style="white-space:pre-wrap;margin:0">${esc(text)}</p>`, profile));
     return { ok: true };
   }
@@ -357,7 +357,9 @@ function transcriptHtml(stage, answers) {
 
 function emailHtml(title, sub, body, link) {
   return `<div style="background:#FBF8F4;padding:24px 12px"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;border:1px solid #E7DFE8">` +
-    `<div style="height:4px;border-radius:4px;margin-bottom:18px;background:linear-gradient(90deg,#5E2E99,#C2579C,#F6CB86,#EC7B34)"></div>` +
+    `<div style="font:700 26px/1 Georgia,'Times New Roman',serif;letter-spacing:.04em;color:#1F1229;padding:4px 0 16px;border-bottom:1px solid #E7DFE8;margin-bottom:20px">POLYS` +
+    `<span style="display:inline-block;color:#fff;padding:4px 6px 3px;margin:0 1px;border-radius:4px;background:#8B4CA3;` +
+    `background-image:linear-gradient(180deg,#5E2E99 0%,#8B4CA3 30%,#C2579C 52%,#E38598 70%,#F6CB86 86%,#EC7B34 100%)">API</span>O</div>` +
     `<h2 style="font:700 20px/1.3 Arial,sans-serif;color:#1F1229;margin:0 0 6px">${esc(title)}</h2>` +
     `<p style="font:15px/1.5 Arial,sans-serif;color:#4B3D57;margin:0 0 18px">${esc(sub)}</p>${body}` +
     `<p style="margin:24px 0 0"><a href="${esc(link)}" style="display:inline-block;background:#2E1640;color:#fff;text-decoration:none;font:600 15px Arial,sans-serif;padding:12px 18px;border-radius:10px">Open profile</a></p>` +
