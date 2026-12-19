@@ -9,6 +9,8 @@
     --ok:#2F7A52; --ok-bg:#EAF5EE; --err:#A32B3A; --err-bg:#FBECEE;
     --shadow-1: 0 1px 2px rgba(46,22,64,.06), 0 2px 8px rgba(46,22,64,.05);
     --shadow-2: 0 1px 2px rgba(46,22,64,.08), 0 8px 24px rgba(46,22,64,.08);
+    --shadow-card: 0 1px 1px rgba(46,22,64,.05), 0 3px 6px rgba(46,22,64,.06), 0 10px 22px -4px rgba(46,22,64,.12), 0 22px 44px -18px rgba(46,22,64,.18), inset 0 1px 0 rgba(255,255,255,.9);
+    --shadow-card-hi: 0 1px 1px rgba(46,22,64,.06), 0 4px 8px rgba(46,22,64,.07), 0 14px 30px -6px rgba(46,22,64,.16), 0 30px 60px -22px rgba(46,22,64,.24), inset 0 1px 0 rgba(255,255,255,.9);
     --sunset: linear-gradient(90deg, #5E2E99, #8B4CA3 22%, #C2579C 45%, #E38598 62%, #F6CB86 80%, #EC7B34);
   }
   * { box-sizing:border-box; }
@@ -39,12 +41,12 @@
   .progress span.done, .progress span.now { background:var(--sunset); background-size:300% 100%; }
   .progress span.now { opacity:.55; }
 
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin:14px 0; box-shadow:var(--shadow-1); }
+  .card { background:var(--card); border:1px solid rgba(231,223,232,.7); border-radius:16px; padding:20px; margin:18px 0; box-shadow:var(--shadow-card); }
   details.card > summary { list-style:none; }
   details.card > summary::-webkit-details-marker { display:none; }
   details.card > summary::before { content:'+'; display:inline-block; width:1.2em; color:var(--violet); font-weight:700; }
   details.card[open] > summary::before { content:'–'; }
-  details.card[open] { box-shadow:var(--shadow-2); }
+  details.card[open] { box-shadow:var(--shadow-card-hi); }
 
   label.q { display:block; font-weight:600; line-height:1.4; margin-bottom:6px; }
   .req { color:var(--orchid); }
