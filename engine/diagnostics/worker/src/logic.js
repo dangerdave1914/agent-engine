@@ -1,6 +1,6 @@
 /**
- * Pure logic for the diagnostic portal. No Google services, no network,
- * so it can be tested in Node (see ../test/harness.js).
+ * Pure logic for the diagnostic portal: no storage, no network.
+ * Shared by the Worker and the tests (../../test/harness.mjs).
  */
 
 var QUESTION_TYPES = ['text', 'long', 'number', 'yesno', 'choice', 'multi'];
@@ -256,9 +256,6 @@ function buildStandingPrompt(clientName, business, ownerName, link) {
   ].join('\n');
 }
 
-if (typeof module !== 'undefined') module.exports = {
-  buildAIPrompt: buildAIPrompt, parseAIAnswers: parseAIAnswers, buildStandingPrompt: buildStandingPrompt,
-  validateChecklist: validateChecklist, initialStatus: initialStatus, currentStage: currentStage,
-  missingRequired: missingRequired, afterSubmit: afterSubmit, release: release, cleanAnswers: cleanAnswers,
-  publicView: publicView, overallStatus: overallStatus, toMarkdown: toMarkdown, countQuestions: countQuestions
+export {
+  buildAIPrompt, parseAIAnswers, buildStandingPrompt, validateChecklist, initialStatus, currentStage, missingRequired, afterSubmit, release, cleanAnswers, publicView, overallStatus, toMarkdown, countQuestions
 };

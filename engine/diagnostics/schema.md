@@ -1,7 +1,7 @@
 # Diagnostic checklist format
 
 Each new client gets one checklist file: `engine/diagnostics/clients/<slug>.json`.
-Claude writes it from what David says about the client. The portal turns it into a staged questionnaire.
+Claude writes it from what David says about the client. The portal (Cloudflare Worker) turns it into a staged questionnaire.
 The `//` comments below are explanation only; real files are plain JSON.
 
 ```json
