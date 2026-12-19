@@ -50,7 +50,7 @@ Sign up at resend.com, verify a domain you own, then add these to the worker: `R
 3. On the client's profile, **Copy client link** and text it to them.
 
 ## What the client sees
-- One part at a time, with Save and finish later and Submit this part.
+- One part at a time, with Save for later and Submit this part.
 - 🎤 on text answers (browser speech-to-text; hides itself where unsupported, and the page points to keyboard dictation).
 - **Answer with your own AI:** copy a prompt into ChatGPT, Claude or Gemini, answer by voice, paste the reply back; the form fills in for review. Nothing is saved until Save or Submit.
 - **Got a new idea or problem?** anytime, even after the diagnostic.

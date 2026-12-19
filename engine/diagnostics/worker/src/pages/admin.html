@@ -8,7 +8,7 @@
   {{SHIM}}
 </head>
 <body>
-<div class="wrap" id="app"><p class="lead">Loading…</p></div>
+<div class="wrap">{{LOGO}}<div id="app"><p class="lead">Loading…</p></div></div>
 <script>
 var KEY = ''; // the server checks your login cookie
 
@@ -79,8 +79,9 @@ function profile(slug) {
   call('adminProfile', [slug], function (p) {
     var c = p.checklist, nodes = [];
     nodes.push(el('p', {}, [el('a', { href: '#', text: '← Clients', on: { click: function (e) { e.preventDefault(); home(); } } })]));
-    nodes.push(el('h1', { text: p.client.name + (p.client.business ? ' · ' + p.client.business : '') }));
-    nodes.push(el('p', { 'class': 'lead', text: p.overall }));
+    nodes.push(el('h1', { text: p.client.name }));
+    if (p.client.business) nodes.push(el('p', { style: 'margin:0;color:var(--ink-2);font-weight:600', text: p.client.business }));
+    nodes.push(el('p', { 'class': 'lead', style: 'margin-top:6px', text: p.overall }));
     if (p.client.repo) nodes.push(el('p', {}, ['Repo: ', el('a', { href: p.client.repo, target: '_blank', text: p.client.repo })]));
 
     nodes.push(el('div', { 'class': 'row' }, [
@@ -95,7 +96,7 @@ function profile(slug) {
 
     c.stages.forEach(function (s) {
       var st = p.status[s.id];
-      var head = el('div', { 'class': 'row' }, [el('h2', { text: s.title, style: 'margin-right:8px' }), el('span', { 'class': 'pill ' + st, text: st })]);
+      var head = el('div', { 'class': 'row stage-head' }, [el('h2', { text: s.title }), el('span', { 'class': 'pill ' + st, text: st })]);
       if (st === 'locked') head.appendChild(el('button', { 'class': 'btn', text: 'Release to client', on: { click: function () {
         if (confirm('Open "' + s.title + '" for ' + p.client.name + '?')) call('adminRelease', [slug, s.id], function () { profile(slug); });
       } } }));
