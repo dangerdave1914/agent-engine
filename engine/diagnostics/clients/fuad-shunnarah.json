@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "client": {
+    "slug": "fuad-shunnarah",
+    "name": "Fuad",
+    "business": "Shunnarah Flooring",
+    "email": "",
+    "repo": ""
+  },
+  "stages": [
+    {
+      "id": "pre",
+      "title": "Before we meet",
+      "intro": "A few quick questions so our session goes straight to what matters. This takes about 5 to 10 minutes. You can type or speak your answers, and save and come back anytime.",
+      "unlock": "start",
+      "sections": [
+        {
+          "id": "tools",
+          "title": "Your tools today",
+          "questions": [
+            { "id": "invoicing_tool", "type": "choice", "label": "What do you use to make invoices?", "options": ["QuickBooks", "Square", "Xero", "Spreadsheet", "Paper", "Other"], "required": true },
+            { "id": "inventory_tool", "type": "choice", "label": "Where do you keep track of inventory?", "options": ["Software", "Spreadsheet", "Paper", "In my head", "Other"], "required": true },
+            { "id": "email_tool", "type": "choice", "label": "Which email does the business use?", "options": ["Gmail / Google Workspace", "Outlook / Microsoft 365", "Other"] },
+            { "id": "texting", "type": "yesno", "label": "Do you or your team text customers from your personal phones?" },
+            { "id": "double_entry", "type": "long", "label": "Is there any information you or your team type in more than once? (for example, a customer's details in the quote, then again in the invoice)" }
+          ]
+        },
+        {
+          "id": "basics",
+          "title": "The basics",
+          "questions": [
+            { "id": "team_size", "type": "text", "label": "Who works in the business, and what does each person handle?", "help": "Sales, measuring, installs, office, etc." },
+            { "id": "lead_sources", "type": "multi", "label": "Where do most new customers come from?", "options": ["Website estimate form", "Phone calls", "Walk-ins", "Costco program", "Referrals", "Contractors or builders", "Other"] },
+            { "id": "top_problem", "type": "long", "label": "If one thing in your day-to-day got easier this month, what would you pick?", "required": true }
+          ]
+        },
+        {
+          "id": "ready",
+          "title": "For our session",
+          "questions": [
+            { "id": "examples_ok", "type": "yesno", "label": "Can you have one recent quote, one invoice and one supplier order handy when we meet?", "help": "Real examples help me see exactly how things flow. Nothing leaves your hands." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "deep",
+      "title": "How the work flows",
+      "intro": "Thanks for the session. These questions fill in the details so I can design something that fits how you actually work.",
+      "unlock": "manual",
+      "sections": [
+        {
+          "id": "estimates",
+          "title": "Estimates and quotes",
+          "questions": [
+            { "id": "estimate_response", "type": "text", "label": "When an estimate request comes in from the website, how soon does someone usually reply?" },
+            { "id": "quote_steps", "type": "long", "label": "Walk me through building a quote, from the first call to sending the price.", "required": true },
+            { "id": "who_measures", "type": "text", "label": "Who measures the rooms, and how long does a typical measure take?" },
+            { "id": "quote_time", "type": "text", "label": "About how long does it take to put a quote together after measuring?" },
+            { "id": "quote_followup", "type": "long", "label": "What happens when a customer doesn't reply to a quote?" },
+            { "id": "quote_win_rate", "type": "text", "label": "Roughly how many quotes turn into jobs? (a guess is fine, like 3 out of 10)" },
+            { "id": "shop_at_home", "type": "long", "label": "How are Shop at Home visits scheduled and confirmed?" }
+          ]
+        },
+        {
+          "id": "installs",
+          "title": "Jobs and installs",
+          "questions": [
+            { "id": "installers", "type": "choice", "label": "Are your installers employees or subcontractors?", "options": ["Employees", "Subcontractors", "Both"] },
+            { "id": "install_scheduling", "type": "long", "label": "How are installs scheduled, and what happens when a date changes?" },
+            { "id": "customer_updates", "type": "long", "label": "How do customers find out when materials arrive and when the install is?" }
+          ]
+        },
+        {
+          "id": "invoicing",
+          "title": "Invoicing and payments",
+          "questions": [
+            { "id": "payment_terms", "type": "text", "label": "How do customers pay? (for example, deposit at order and balance at install)" },
+            { "id": "invoice_when", "type": "text", "label": "When does an invoice get made, and who makes it?" },
+            { "id": "invoice_volume", "type": "number", "label": "About how many invoices go out in a typical month?" },
+            { "id": "late_payments", "type": "long", "label": "How often are payments late, and who follows up?" },
+            { "id": "installer_pay", "type": "text", "label": "How are installers paid for each job?" },
+            { "id": "costly_mistake", "type": "long", "label": "Has a quoting or invoicing mistake cost you money recently? What happened?" }
+          ]
+        },
+        {
+          "id": "inventory",
+          "title": "Inventory and ordering",
+          "questions": [
+            { "id": "stock_vs_order", "type": "long", "label": "What do you keep in stock, and what do you special-order from brands like Shaw, Mohawk or COREtec?", "required": true },
+            { "id": "reorder_trigger", "type": "text", "label": "How do you know when to reorder something?" },
+            { "id": "supplier_ordering", "type": "text", "label": "How do you place orders with suppliers? (phone, email, portal)" },
+            { "id": "order_tracking", "type": "long", "label": "How do you track a special order from when you place it to when it arrives?" },
+            { "id": "remnants", "type": "text", "label": "How are remnants and clearance stock tracked?" },
+            { "id": "stock_problems", "type": "multi", "label": "Which of these happen more than you'd like?", "options": ["Running out of something a customer wanted", "Stock sitting too long", "Losing track of special orders", "Counts not matching what's on the shelf", "Other"] }
+          ]
+        },
+        {
+          "id": "priorities",
+          "title": "What matters most",
+          "questions": [
+            { "id": "never_wrong", "type": "long", "label": "What can never go wrong? (for example, a wrong price to a customer, or a double invoice)" },
+            { "id": "sensitive", "type": "text", "label": "Is any information sensitive that only certain people should see? (for example, your costs or margins)" },
+            { "id": "success", "type": "long", "label": "Six months from now, what would make this clearly worth it for you?", "required": true }
+          ]
+        }
+      ]
+    }
+  ],
+  "internal": {
+    "goal": "Leave with the one bottleneck that costs Fuad the most, and a picture of the systems that touch it. Agents come after that, not before.",
+    "prep": [
+      "Fuad goes by Foo; he is Paul's cousin. Get his full legal name and the registered business name for the contract.",
+      "Bring the services doc in case he asks about pricing (pricing is discussed after, not during).",
+      "Plan the 2 hours: 20 min overview, 75 min walking through his real workflow, 25 min priorities and wrap-up."
+    ],
+    "notes": [
+      "Showroom in Homewood (813 Green Springs Hwy #156). Sells hardwood, carpet, carpet tile, tile, vinyl, LVP, laminate; installs, refinishing, commercial; Shop at Home sample visits; free estimates via web form.",
+      "Website lists two phone numbers: (205) 518-6423 and (205) 453-1679 on one form. Confirm which is right.",
+      "No online checkout: every sale runs through the estimate process, so intake and follow-up are the core.",
+      "Offers a store credit card through Wells Fargo. Agents must hand all financing questions to a person and never discuss credit terms.",
+      "This is the same engagement as the flooring measure-and-quote app (phone room measurement plus material cost per square foot)."
+    ],
+    "agent_fits": {
+      "foundation": "Measure-and-quote app first: quotes become structured data that every agent below can use.",
+      "sales": "Instant reply and booking on estimate requests, Shop at Home scheduling, follow-up on open quotes, briefings before calls.",
+      "installs": "Install-day reminders and material-arrival updates to customers.",
+      "invoicing": "Invoices drafted when a job is marked done, overdue reminders he approves, payment matching. Agents draft and flag; Fuad approves anything involving money.",
+      "inventory": "Special-order tracking, low-stock alerts, reorder suggestions from real sales (the Fit 5 approach), remnant tracking."
+    },
+    "wrapup": [
+      "Read back the #1 bottleneck in his words and confirm it.",
+      "Ask: if I came back with a plan for that, would you want to see it?",
+      "Release stage 2 from the dashboard.",
+      "Send the written summary within 2 days: what we found (with his baseline number), where agents fit and what comes first, the proposed package and scope, next step and timeline."
+    ]
+  }
+}

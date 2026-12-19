@@ -28,6 +28,9 @@ Client data lives in each client's own **vault** and is never stored in this rep
 | `bar-app` | design only | Alcohol advertising and age rules |
 | `_template` | copy this to start a new client | |
 
+## Client diagnostics
+New clients start in `engine/diagnostics/`: a staged questionnaire portal (Google Apps Script) with a profile page for each client and an always-open channel for new requests. See its README.
+
 ## Build order
 1. Engine: intake agent, panel approval flow, vault connector (test on `david-coaching`)
 2. Email and video pipeline on `david-coaching`

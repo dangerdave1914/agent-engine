@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+<div class="wrap" id="app"><p class="lead">Loading…</p></div>
+<script>
+var KEY = <?= key ?>;
+
+function el(tag, attrs, kids) {
+  var e = document.createElement(tag);
+  Object.keys(attrs || {}).forEach(function (k) {
+    if (k === 'text') e.textContent = attrs[k];
+    else if (k === 'on') Object.keys(attrs.on).forEach(function (ev) { e.addEventListener(ev, attrs.on[ev]); });
+    else e.setAttribute(k, attrs[k]);
+  });
+  (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+  return e;
+}
+function show(nodes) { var a = document.getElementById('app'); a.innerHTML = ''; nodes.forEach(function (n) { a.appendChild(n); }); window.scrollTo(0, 0); }
+function call(fn, args, ok) {
+  var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { flash(e.message, true); });
+  r[fn].apply(r, [KEY].concat(args));
+}
+function flash(text, bad) {
+  var m = document.getElementById('flash');
+  if (!m) { m = el('div', { id: 'flash' }); document.getElementById('app').prepend(m); }
+  m.className = 'msg ' + (bad ? 'err' : 'ok'); m.textContent = text;
+}
+function copy(text, label) {
+  navigator.clipboard.writeText(text).then(function () { flash(label + ' copied.'); }, function () { prompt('Copy this:', text); });
+}
+
+/* ------------------------------------------------------------ client list */
+function home() {
+  call('adminList', [], function (list) {
+    var rows = list.map(function (c) {
+      return el('tr', {}, [
+        el('td', {}, [el('a', { href: '#', text: c.name, on: { click: function (e) { e.preventDefault(); profile(c.slug); } } }),
+          el('div', { 'class': 'help', text: c.business })]),
+        el('td', { text: c.status })
+      ]);
+    });
+    show([
+      el('h1', { text: 'Clients' }),
+      el('div', { 'class': 'row' }, [el('button', { 'class': 'btn', text: '+ New client', on: { click: newClient } })]),
+      list.length ? el('div', { 'class': 'card' }, [el('table', {}, [el('tr', {}, [el('th', { text: 'Client' }), el('th', { text: 'Status' })])].concat(rows))])
+        : el('p', { 'class': 'lead', text: 'No clients yet. Tap New client and paste a checklist.' })
+    ]);
+  });
+}
+
+/* ------------------------------------------------------------ new client */
+function newClient() {
+  var ta = el('textarea', { style: 'min-height:320px;font-family:monospace;font-size:13px', placeholder: 'Paste the checklist JSON from engine/diagnostics/clients/<slug>.json' });
+  var errs = el('div');
+  show([
+    el('p', {}, [el('a', { href: '#', text: '← Clients', on: { click: function (e) { e.preventDefault(); home(); } } })]),
+    el('h1', { text: 'New client' }),
+    el('p', { 'class': 'lead', text: 'Paste the checklist Claude generated. It\'s checked before anything is saved.' }),
+    ta, errs,
+    el('div', { 'class': 'bar' }, [el('button', { 'class': 'btn', text: 'Create', on: { click: function () {
+      call('adminCreate', [ta.value], function (r) {
+        if (!r.ok) { errs.innerHTML = ''; errs.appendChild(el('div', { 'class': 'msg err' }, [el('ul', {}, r.errors.map(function (x) { return el('li', { text: x }); }))])); return; }
+        profile(r.slug);
+      });
+    } } })])
+  ]);
+}
+
+/* ------------------------------------------------------------ profile */
+function profile(slug) {
+  call('adminProfile', [slug], function (p) {
+    var c = p.checklist, nodes = [];
+    nodes.push(el('p', {}, [el('a', { href: '#', text: '← Clients', on: { click: function (e) { e.preventDefault(); home(); } } })]));
+    nodes.push(el('h1', { text: p.client.name + (p.client.business ? ' · ' + p.client.business : '') }));
+    nodes.push(el('p', { 'class': 'lead', text: p.overall }));
+    if (p.client.repo) nodes.push(el('p', {}, ['Repo: ', el('a', { href: p.client.repo, target: '_blank', text: p.client.repo })]));
+
+    nodes.push(el('div', { 'class': 'row' }, [
+      el('button', { 'class': 'btn ghost', text: 'Copy client link', on: { click: function () { copy(p.link, 'Client link'); } } }),
+      p.email ? el('button', { 'class': 'btn ghost', text: 'Email link to ' + p.email, on: { click: function () {
+        if (confirm('Email the questionnaire link to ' + p.email + '?')) call('adminEmailLink', [slug], function () { flash('Link emailed.'); });
+      } } }) : null,
+      el('button', { 'class': 'btn ghost', text: 'Export Markdown', on: { click: function () {
+        call('adminExport', [slug], function (md) { copy(md, 'Markdown'); });
+      } } })
+    ]));
+
+    c.stages.forEach(function (s) {
+      var st = p.status[s.id];
+      var head = el('div', { 'class': 'row' }, [el('h2', { text: s.title, style: 'margin-right:8px' }), el('span', { 'class': 'pill ' + st, text: st })]);
+      if (st === 'locked') head.appendChild(el('button', { 'class': 'btn', text: 'Release to client', on: { click: function () {
+        if (confirm('Open "' + s.title + '" for ' + p.client.name + '?')) call('adminRelease', [slug, s.id], function () { profile(slug); });
+      } } }));
+      nodes.push(head);
+      s.sections.forEach(function (sec) {
+        var card = el('div', { 'class': 'card' }, [sec.title ? el('h3', { text: sec.title }) : null]);
+        sec.questions.forEach(function (q) {
+          var a = p.answers[q.id];
+          card.appendChild(el('p', { style: 'margin:12px 0 2px;font-weight:600', text: q.label }));
+          card.appendChild(el('div', { 'class': a && a.value ? 'ans' : 'none', text: a && a.value ? a.value : 'No answer yet' }));
+        });
+        nodes.push(card);
+      });
+    });
+
+    var inn = c.internal || {};
+    var icard = el('div', { 'class': 'card internal' }, [el('h2', { text: 'Your notes (private)', style: 'margin-top:0' })]);
+    if (inn.goal) icard.appendChild(el('p', {}, [el('strong', { text: 'Goal: ' }), inn.goal]));
+    [['prep', 'Prep'], ['notes', 'Observations'], ['wrapup', 'Wrap-up']].forEach(function (k) {
+      if (inn[k[0]] && inn[k[0]].length) {
+        icard.appendChild(el('h3', { text: k[1] }));
+        icard.appendChild(el('ul', {}, inn[k[0]].map(function (x) { return el('li', { text: x }); })));
+      }
+    });
+    if (inn.agent_fits) {
+      icard.appendChild(el('h3', { text: 'Agent fits' }));
+      icard.appendChild(el('ul', {}, Object.keys(inn.agent_fits).map(function (k) { return el('li', {}, [el('strong', { text: k + ': ' }), inn.agent_fits[k]]); })));
+    }
+    nodes.push(icard);
+
+    var notes = el('textarea', { style: 'min-height:160px', placeholder: 'Session notes. Type or use your keyboard\'s mic.' });
+    notes.value = p.notes || '';
+    nodes.push(el('div', { 'class': 'card' }, [
+      el('h2', { text: 'Session notes', style: 'margin-top:0' }), notes,
+      el('div', { 'class': 'row', style: 'margin-top:10px' }, [el('button', { 'class': 'btn', text: 'Save notes', on: { click: function () {
+        call('adminSaveNotes', [slug, notes.value], function () { flash('Notes saved.'); });
+      } } })])
+    ]));
+
+    var reqCard = el('div', { 'class': 'card' }, [el('h2', { text: 'Requests from ' + p.client.name, style: 'margin-top:0' })]);
+    if (!p.requests.length) reqCard.appendChild(el('p', { 'class': 'none', text: 'None yet. New ideas and pain points they send through their link show up here.' }));
+    p.requests.forEach(function (q) {
+      var box = el('div', { style: 'border-top:1px solid var(--line);padding:10px 0' }, [
+        el('div', { 'class': 'row' }, [el('span', { 'class': 'pill ' + (q.status === 'done' ? 'submitted' : 'open'), text: q.status }),
+          el('span', { 'class': 'help', text: q.at.slice(0, 10) + ' · ' + q.urgency })]),
+        el('div', { 'class': 'ans', style: 'margin-top:6px', text: q.request })
+      ]);
+      if (q.status !== 'done') box.appendChild(el('button', { 'class': 'btn ghost', style: 'margin-top:6px', text: 'Mark done', on: { click: function () {
+        call('adminMarkRequest', [slug, q.at, 'done'], function () { profile(slug); });
+      } } }));
+      reqCard.appendChild(box);
+    });
+    nodes.push(reqCard);
+
+    if (p.log.length) nodes.push(el('div', { 'class': 'card' }, [el('h3', { text: 'Activity' }),
+      el('table', {}, p.log.map(function (l) { return el('tr', {}, [el('td', { text: l.at.slice(0, 16).replace('T', ' ') }), el('td', { text: l.event + (l.detail ? ': ' + l.detail : '') })]); }))]));
+
+    show(nodes);
+  });
+}
+
+home();
+</script>
+</body>
+</html>
