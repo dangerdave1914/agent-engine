@@ -16,8 +16,11 @@ database_id = "1d191d25-9bd4-4ef1-b6cb-b06c8b7fad4e"
 
 [vars]
 OWNER_NAME = "David Clark"
+OWNER_EMAIL = "dangerdave1914@gmail.com"   # where submission and request alerts go
 
 # Secrets (set in the Cloudflare dashboard, never here):
 #   ADMIN_KEY       your dashboard password
-# Optional, for email notifications through resend.com:
-#   RESEND_API_KEY, MAIL_FROM ("David Clark <intake@yourdomain.com>"), OWNER_EMAIL
+# Email alerts with answer transcripts (resend.com, free):
+#   RESEND_API_KEY  secret. With just this, alerts go to OWNER_EMAIL, which must be your Resend login email.
+#   MAIL_FROM       optional, e.g. "David Clark <intake@yourdomain.com>" on a domain verified in Resend.
+#                   Needed only for the dashboard's "Email link" button (emailing clients).
