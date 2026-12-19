@@ -82,7 +82,7 @@ function newClient(mode) {
       el('p', { 'class': 'lead', style: 'margin-top:12px', text: 'For clients I\'ve researched with Claude (like a business with a website). Paste the questionnaire it made. It\'s checked before anything is saved.' }),
       ta, errs,
       el('div', { 'class': 'bar' }, [el('button', { 'class': 'btn', text: 'Create client', on: { click: function () {
-        call('adminCreate', ['', ta.value], function (r) { if (!r.ok) return errorList(errs, r.errors); profile(r.slug); });
+        call('adminCreate', [ta.value], function (r) { if (!r.ok) return errorList(errs, r.errors); profile(r.slug); });
       } } })])
     ]);
   }
@@ -99,14 +99,47 @@ function newClient(mode) {
     ]),
     errs,
     el('div', { 'class': 'bar' }, [el('button', { 'class': 'btn', text: 'Add client', on: { click: function () {
-      call('adminCreateSimple', ['', { name: f.name.value, business: f.business.value, email: f.email.value, phone: f.phone.value, notes: f.notes.value, template: 'general' }],
+      call('adminCreateSimple', [{ name: f.name.value, business: f.business.value, email: f.email.value, phone: f.phone.value, notes: f.notes.value, template: 'general' }],
         function (r) { if (!r.ok) return errorList(errs, r.errors); profile(r.slug); });
     } } })])
   ]);
 }
 
+/* ------------------------------------------------------------ text for the client */
+function clientMessage(p) {
+  var first = (p.client.name || '').split(' ')[0];
+  var stages = p.checklist.stages, idx = -1;
+  for (var i = 0; i < stages.length; i++) if (p.status[stages[i].id] === 'open') { idx = i; break; }
+  if (idx === 0) return 'Hi ' + first + ', here are a few quick questions before we meet. About 10 minutes, and you can type, talk, or use your own AI to answer. Save and come back anytime: ' + p.link;
+  if (idx > 0) return 'Hi ' + first + ', thanks for filling out the first part. Part ' + (idx + 1) + ', "' + stages[idx].title + '", is open now at the same link: ' + p.link + ' Answer whenever you get a chance.';
+  return 'Hi ' + first + ', here\'s your link anytime you want to send me a new idea or something that\'s slowing you down: ' + p.link;
+}
+
+function smsHref(phone, body) {
+  var num = (phone || '').replace(/[^0-9+]/g, '');
+  return 'sms:' + num + '?&body=' + encodeURIComponent(body);
+}
+
+function textCard(p, highlight) {
+  var ta = el('textarea', { style: 'min-height:120px' });
+  ta.value = clientMessage(p);
+  var first = (p.client.name || '').split(' ')[0];
+  var sms = el('a', { 'class': 'btn ghost', href: smsHref(p.phone, ta.value), text: 'Open in Messages' });
+  ta.addEventListener('input', function () { sms.setAttribute('href', smsHref(p.phone, ta.value)); });
+  return el('div', { 'class': 'card', id: 'text-card', style: highlight ? 'border-color:var(--violet);box-shadow:var(--shadow-card-hi)' : '' }, [
+    el('h2', { text: highlight ? 'Let ' + first + ' know' : 'Text for ' + first }),
+    el('p', { 'class': 'help', text: highlight ? 'The next part is open at their same link. Send them this, or edit it first.' : 'A ready-to-send message with their link. Edit it if you like.' }),
+    ta,
+    el('div', { 'class': 'row', style: 'margin-top:10px' }, [
+      el('button', { 'class': 'btn', text: 'Copy text', on: { click: function () { copy(ta.value, 'Message'); } } }),
+      sms
+    ])
+  ]);
+}
+
 /* ------------------------------------------------------------ profile */
-function profile(slug) {
+function profile(slug, opts) {
+  opts = opts || {};
   call('adminProfile', [slug], function (p) {
     var c = p.checklist, nodes = [];
     nodes.push(el('p', {}, [el('a', { href: '#', text: '← Clients', on: { click: function (e) { e.preventDefault(); home(); } } })]));
@@ -120,8 +153,12 @@ function profile(slug) {
     nodes.push(el('p', { 'class': 'lead', style: 'margin-top:6px', text: p.overall }));
     if (p.client.repo) nodes.push(el('p', {}, ['Repo: ', el('a', { href: p.client.repo, target: '_blank', text: p.client.repo })]));
 
-    nodes.push(el('div', { 'class': 'row' }, [
+    nodes.push(el('div', { 'class': 'row', id: 'actions' }, [
       el('button', { 'class': 'btn ghost', text: 'Copy client link', on: { click: function () { copy(p.link, 'Client link'); } } }),
+      el('button', { 'class': 'btn ghost', text: 'Text for client', on: { click: function () {
+        var old = document.getElementById('text-card'); if (old) { old.remove(); return; }
+        var anchor = document.getElementById('actions'); anchor.parentNode.insertBefore(textCard(p, false), anchor.nextSibling);
+      } } }),
       p.canEmail ? el('button', { 'class': 'btn ghost', text: 'Email link to ' + p.email, on: { click: function () {
         if (confirm('Email the questionnaire link to ' + p.email + '?')) call('adminEmailLink', [slug], function () { flash('Link emailed.'); });
       } } }) : null,
@@ -129,12 +166,13 @@ function profile(slug) {
         call('adminExport', [slug], function (md) { copy(md, 'Markdown'); });
       } } })
     ]));
+    if (opts.released) nodes.push(textCard(p, true));
 
     c.stages.forEach(function (s) {
       var st = p.status[s.id];
       var head = el('div', { 'class': 'row stage-head' }, [el('h2', { text: s.title }), el('span', { 'class': 'pill ' + st, text: st })]);
       if (st === 'locked') head.appendChild(el('button', { 'class': 'btn', text: 'Release to client', on: { click: function () {
-        if (confirm('Open "' + s.title + '" for ' + p.client.name + '?')) call('adminRelease', [slug, s.id], function () { profile(slug); });
+        if (confirm('Open "' + s.title + '" for ' + p.client.name + '?')) call('adminRelease', [slug, s.id], function () { profile(slug, { released: true }); });
       } } }));
       nodes.push(head);
       s.sections.forEach(function (sec) {
@@ -198,7 +236,7 @@ function profile(slug) {
       rq, rqErr,
       el('div', { 'class': 'row', style: 'margin-top:10px' }, [el('button', { 'class': 'btn', text: 'Replace questions', on: { click: function () {
         if (!confirm('Replace ' + p.client.name + '\'s questions?')) return;
-        call('adminReplaceChecklist', ['', slug, rq.value], function (r) { if (!r.ok) return errorList(rqErr, r.errors); profile(slug); flash('Questions replaced.'); });
+        call('adminReplaceChecklist', [slug, rq.value], function (r) { if (!r.ok) return errorList(rqErr, r.errors); profile(slug); flash('Questions replaced.'); });
       } } })])
     ]));
 
