@@ -43,13 +43,14 @@ function home() {
     var rows = list.map(function (c) {
       return el('tr', {}, [
         el('td', {}, [el('a', { href: '#', text: c.name, on: { click: function (e) { e.preventDefault(); profile(c.slug); } } }),
-          el('div', { 'class': 'help', text: c.business + (c.newRequests ? ' · ' + c.newRequests + ' new request' + (c.newRequests > 1 ? 's' : '') : '') })]),
+          c.source === 'self' ? el('span', { 'class': 'badge-new', text: 'Signed up' }) : null,
+          el('div', { 'class': 'help', text: [c.business, c.newRequests ? c.newRequests + ' new request' + (c.newRequests > 1 ? 's' : '') : ''].filter(Boolean).join(', ') })]),
         el('td', { text: c.status })
       ]);
     });
     show([
       el('div', { 'class': 'row', style: 'justify-content:space-between' }, [el('h1', { text: 'Clients' }), el('a', { href: '/admin/logout', text: 'Log out' })]),
-      el('div', { 'class': 'row' }, [el('button', { 'class': 'btn', text: '+ New client', on: { click: newClient } })]),
+      el('div', { 'class': 'row' }, [el('button', { 'class': 'btn', text: '+ New client', on: { click: function () { newClient('quick'); } } })]),
       list.length ? el('div', { 'class': 'card' }, [el('table', {}, [el('tr', {}, [el('th', { text: 'Client' }), el('th', { text: 'Status' })])].concat(rows))])
         : el('p', { 'class': 'lead', text: 'No clients yet. Tap New client and paste a checklist.' })
     ]);
@@ -57,19 +58,49 @@ function home() {
 }
 
 /* ------------------------------------------------------------ new client */
-function newClient() {
-  var ta = el('textarea', { style: 'min-height:320px;font-family:monospace;font-size:13px', placeholder: 'Paste the checklist JSON from engine/diagnostics/clients/<slug>.json' });
+function errorList(box, errors) {
+  box.innerHTML = '';
+  box.appendChild(el('div', { 'class': 'msg err' }, [el('ul', { style: 'margin:0;padding-left:18px' }, errors.map(function (x) { return el('li', { text: x }); }))]));
+}
+
+function field(label, input, help) {
+  return el('div', { style: 'margin-top:14px' }, [el('label', { 'class': 'q', text: label }), input, help ? el('p', { 'class': 'help', style: 'margin:6px 0 0', text: help }) : null]);
+}
+
+function newClient(mode) {
+  if (mode !== 'json') mode = 'quick';
+  var back = el('p', {}, [el('a', { href: '#', text: '← Clients', on: { click: function (e) { e.preventDefault(); home(); } } })]);
+  var tabs = el('div', { 'class': 'tabs' }, [
+    el('button', { type: 'button', 'class': mode === 'quick' ? 'sel' : '', text: 'Quick add', on: { click: function () { newClient('quick'); } } }),
+    el('button', { type: 'button', 'class': mode === 'json' ? 'sel' : '', text: 'Paste tailored questions', on: { click: function () { newClient('json'); } } })
+  ]);
   var errs = el('div');
-  show([
-    el('p', {}, [el('a', { href: '#', text: '← Clients', on: { click: function (e) { e.preventDefault(); home(); } } })]),
-    el('h1', { text: 'New client' }),
-    el('p', { 'class': 'lead', text: 'Paste the checklist Claude generated. It\'s checked before anything is saved.' }),
-    ta, errs,
-    el('div', { 'class': 'bar' }, [el('button', { 'class': 'btn', text: 'Create', on: { click: function () {
-      call('adminCreate', [ta.value], function (r) {
-        if (!r.ok) { errs.innerHTML = ''; errs.appendChild(el('div', { 'class': 'msg err' }, [el('ul', {}, r.errors.map(function (x) { return el('li', { text: x }); }))])); return; }
-        profile(r.slug);
-      });
+
+  if (mode === 'json') {
+    var ta = el('textarea', { style: 'min-height:320px;font-family:ui-monospace,Menlo,monospace;font-size:13px', placeholder: 'Paste the questionnaire Claude made for this client' });
+    return show([back, el('h1', { text: 'New client' }), tabs,
+      el('p', { 'class': 'lead', style: 'margin-top:12px', text: 'For clients I\'ve researched with Claude (like a business with a website). Paste the questionnaire it made. It\'s checked before anything is saved.' }),
+      ta, errs,
+      el('div', { 'class': 'bar' }, [el('button', { 'class': 'btn', text: 'Create client', on: { click: function () {
+        call('adminCreate', ['', ta.value], function (r) { if (!r.ok) return errorList(errs, r.errors); profile(r.slug); });
+      } } })])
+    ]);
+  }
+
+  var f = {
+    name: el('input', { type: 'text', autocomplete: 'off' }), business: el('input', { type: 'text', autocomplete: 'off' }),
+    email: el('input', { type: 'text', inputmode: 'email', autocomplete: 'off' }), phone: el('input', { type: 'text', inputmode: 'tel', autocomplete: 'off' }),
+    notes: el('textarea', { placeholder: 'What they need, how you met, anything to remember' })
+  };
+  show([back, el('h1', { text: 'New client' }), tabs,
+    el('div', { 'class': 'card' }, [
+      el('p', { 'class': 'help', style: 'margin:0', text: 'They start on the general questionnaire. You can swap in tailored questions from their profile anytime.' }),
+      field('Name *', f.name), field('Business', f.business), field('Email', f.email), field('Phone', f.phone), field('Notes (private)', f.notes)
+    ]),
+    errs,
+    el('div', { 'class': 'bar' }, [el('button', { 'class': 'btn', text: 'Add client', on: { click: function () {
+      call('adminCreateSimple', ['', { name: f.name.value, business: f.business.value, email: f.email.value, phone: f.phone.value, notes: f.notes.value, template: 'general' }],
+        function (r) { if (!r.ok) return errorList(errs, r.errors); profile(r.slug); });
     } } })])
   ]);
 }
@@ -81,6 +112,11 @@ function profile(slug) {
     nodes.push(el('p', {}, [el('a', { href: '#', text: '← Clients', on: { click: function (e) { e.preventDefault(); home(); } } })]));
     nodes.push(el('h1', { text: p.client.name }));
     if (p.client.business) nodes.push(el('p', { style: 'margin:0;color:var(--ink-2);font-weight:600', text: p.client.business }));
+    var contact = [];
+    if (p.email) contact.push(el('a', { href: 'mailto:' + p.email, text: p.email }));
+    if (p.phone) contact.push(el('a', { href: 'tel:' + p.phone.replace(/[^0-9+]/g, ''), text: p.phone }));
+    if (p.source === 'self') contact.push(el('span', { 'class': 'badge-new', style: 'margin:0', text: 'Signed up on the public page' }));
+    if (contact.length) nodes.push(el('div', { 'class': 'row', style: 'margin-top:6px;gap:14px' }, contact));
     nodes.push(el('p', { 'class': 'lead', style: 'margin-top:6px', text: p.overall }));
     if (p.client.repo) nodes.push(el('p', {}, ['Repo: ', el('a', { href: p.client.repo, target: '_blank', text: p.client.repo })]));
 
@@ -153,6 +189,18 @@ function profile(slug) {
 
     if (p.log.length) nodes.push(el('div', { 'class': 'card' }, [el('h3', { text: 'Activity' }),
       el('table', {}, p.log.map(function (l) { return el('tr', {}, [el('td', { text: when(l.at) }), el('td', { text: l.event + (l.detail ? ': ' + l.detail : '') })]); }))]));
+
+    var rq = el('textarea', { style: 'min-height:220px;font-family:ui-monospace,Menlo,monospace;font-size:13px', placeholder: 'Paste the tailored questionnaire Claude made' });
+    var rqErr = el('div');
+    nodes.push(el('details', { 'class': 'card' }, [
+      el('summary', { style: 'font-weight:600;cursor:pointer', text: 'Replace questions' }),
+      el('p', { 'class': 'help', style: 'margin-top:10px', text: 'Swap in a tailored questionnaire from Claude. Answers to questions that stay the same are kept, and parts they already submitted stay submitted.' }),
+      rq, rqErr,
+      el('div', { 'class': 'row', style: 'margin-top:10px' }, [el('button', { 'class': 'btn', text: 'Replace questions', on: { click: function () {
+        if (!confirm('Replace ' + p.client.name + '\'s questions?')) return;
+        call('adminReplaceChecklist', ['', slug, rq.value], function (r) { if (!r.ok) return errorList(rqErr, r.errors); profile(slug); flash('Questions replaced.'); });
+      } } })])
+    ]));
 
     nodes.push(el('p', { style: 'margin-top:28px' }, [el('a', { href: '#', style: 'color:#a3261e', text: 'Delete this client', on: { click: function (e) {
       e.preventDefault();

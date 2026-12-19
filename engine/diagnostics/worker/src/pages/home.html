@@ -2,14 +2,48 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>{{OWNER}}</title>
+  <title>Work with {{OWNER}} | Polysapio</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AI tools and automations built around how your business already runs.">
   {{STYLES}}
 </head>
 <body>
 <div class="wrap">
   {{LOGO}}
-  <p class="lead">AI tools and automations for small businesses. If you were sent a link with questions, open that link to get started.</p>
+  <h1>Let's make your business run easier</h1>
+  <p class="lead">I build AI tools and automations around how your business already works: quotes, follow-up, invoicing, inventory, scheduling. It starts with a free 2-hour working session.</p>
+
+  <div class="msg err">{{ERROR}}</div>
+
+  <form method="post" action="/start" class="card" autocomplete="on">
+    <h2 style="margin-top:0">Tell me about you</h2>
+    <p class="help">Takes a minute. Next you'll get a few short questions to answer before we meet.</p>
+
+    <label class="q" for="name">Your name <span class="req">*</span></label>
+    <input type="text" id="name" name="name" value="{{NAME}}" autocomplete="name" required>
+
+    <label class="q" for="business" style="margin-top:14px">Business name</label>
+    <input type="text" id="business" name="business" value="{{BUSINESS}}" autocomplete="organization">
+
+    <label class="q" for="email" style="margin-top:14px">Email</label>
+    <input type="text" id="email" name="email" value="{{EMAIL}}" autocomplete="email" inputmode="email">
+
+    <label class="q" for="phone" style="margin-top:14px">Phone</label>
+    <input type="text" id="phone" name="phone" value="{{PHONE}}" autocomplete="tel" inputmode="tel">
+    <p class="help" style="margin-top:6px">An email or a phone number is enough.</p>
+
+    <label class="q" for="need" style="margin-top:14px">What would you like help with?</label>
+    <textarea id="need" name="need" placeholder="For example: quotes take too long, or customers fall through the cracks after the first call.">{{NEED}}</textarea>
+
+    <div class="hp" aria-hidden="true">
+      <label for="website">Leave this empty</label>
+      <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+    </div>
+
+    <button class="btn" type="submit" style="width:100%;margin-top:18px">Get started</button>
+  </form>
+
+  <p class="help" style="text-align:center">Already have a link from me? Open that link to pick up where you left off.</p>
 </div>
 </body>
 </html>

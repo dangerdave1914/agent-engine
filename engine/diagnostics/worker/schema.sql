@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS clients (
   name      TEXT NOT NULL,
   business  TEXT NOT NULL DEFAULT '',
   email     TEXT NOT NULL DEFAULT '',
+  phone     TEXT NOT NULL DEFAULT '',
+  source    TEXT NOT NULL DEFAULT 'admin',  -- admin | self (signed up on the public page)
   repo      TEXT NOT NULL DEFAULT '',
   checklist TEXT NOT NULL,           -- the checklist JSON
   status    TEXT NOT NULL,           -- JSON map: stage id -> locked | open | submitted
@@ -43,3 +45,4 @@ CREATE TABLE IF NOT EXISTS log (
 
 CREATE INDEX IF NOT EXISTS idx_requests_slug ON requests (slug);
 CREATE INDEX IF NOT EXISTS idx_log_slug ON log (slug);
+CREATE INDEX IF NOT EXISTS idx_log_event ON log (event, at);

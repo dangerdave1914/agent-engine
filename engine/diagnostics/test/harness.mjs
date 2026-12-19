@@ -264,6 +264,86 @@ await check('client calls cannot reach admin data; unknown calls rejected; HTML 
   assert(!page.includes('</script>"'), 'token must not break out of the script');
 });
 
+/* ------------------------------------------------------------ public sign-up + quick add */
+const signupReq = (fields, ip = '1.2.3.4', e = env) => handle(new Request(BASE + '/start', {
+  method: 'POST', headers: { 'cf-connecting-ip': ip }, body: new URLSearchParams(fields) }), e, pages);
+
+await check('home page is the public sign-up form', async () => {
+  const page = await (await req('GET', '/', { auth: false })).text();
+  assert(page.includes('action="/start"') && page.includes('name="website"') && page.includes('POLYS'));
+});
+
+await check('sign-up validates, then creates a client on the general questionnaire and sends them to it', async () => {
+  const bad = await signupReq({ name: '', email: 'nope' });
+  assert.strictEqual(bad.status, 400);
+  const t = await bad.text();
+  assert(t.includes('Please add your name.') && t.includes('look right'));
+  const noContact = await (await signupReq({ name: 'Ana' })).text();
+  assert(noContact.includes('email or phone'));
+
+  mail.length = 0;
+  const res = await signupReq({ name: 'Ana Ruiz', business: 'Ruiz Bakery', email: 'Ana@Example.com', phone: '205-555-0100', need: 'Orders get lost <b>' }, '9.9.9.9', envMail);
+  assert.strictEqual(res.status, 303);
+  const loc = res.headers.get('location');
+  assert(/^\/c\/[a-f0-9]{48}$/.test(loc));
+  const s = await ok('clientLoad', [loc.slice(3)], { auth: false });
+  assert.strictEqual(s.stageId, 'pre');
+  assert(s.view.stages[0].sections.some(sec => sec.questions.some(q => q.id === 'top_problem')));
+  const p = await ok('adminProfile', ['', 'ana-ruiz-ruiz-bakery']);
+  assert.strictEqual(p.source, 'self');
+  assert.strictEqual(p.email, 'ana@example.com');
+  assert.strictEqual(p.phone, '205-555-0100');
+  assert.strictEqual(p.requests[0].request, 'Orders get lost <b>');
+  assert(p.checklist.internal.notes.some(n => n.includes('Orders get lost')));
+  assert.strictEqual(mail.length, 1);
+  assert(mail[0].body.subject.startsWith('Polysapio: new sign-up, Ana Ruiz'));
+  assert(mail[0].body.html.includes('Orders get lost &lt;b&gt;'));
+  assert((await ok('adminList', [''])).find(c => c.slug === 'ana-ruiz-ruiz-bakery').source === 'self');
+});
+
+await check('same name twice gets a unique slug', async () => {
+  const res = await signupReq({ name: 'Ana Ruiz', business: 'Ruiz Bakery', phone: '205' }, '9.9.9.8');
+  assert.strictEqual(res.status, 303);
+  await ok('adminProfile', ['', 'ana-ruiz-ruiz-bakery-2']);
+});
+
+await check('honeypot and rate limit stop bots', async () => {
+  const before = (await ok('adminList', [''])).length;
+  const hp = await signupReq({ name: 'Bot', email: 'b@b.co', website: 'http://spam' }, '7.7.7.7');
+  assert.strictEqual(hp.status, 200);
+  assert.strictEqual((await ok('adminList', [''])).length, before, 'honeypot creates nothing');
+  for (let i = 0; i < 5; i++) assert.strictEqual((await signupReq({ name: 'Flood ' + i, email: `f${i}@x.co` }, '6.6.6.6')).status, 303);
+  const blocked = await signupReq({ name: 'Flood 6', email: 'f6@x.co' }, '6.6.6.6');
+  assert.strictEqual(blocked.status, 429);
+  assert.strictEqual((await signupReq({ name: 'Other person', email: 'o@x.co' }, '5.5.5.5')).status, 303, 'other connections unaffected');
+});
+
+await check('dashboard quick add: no JSON, needs a name, starts on the general questionnaire', async () => {
+  assert.strictEqual((await ok('adminCreateSimple', ['', { name: '  ' }])).ok, false);
+  const r = await ok('adminCreateSimple', ['', { name: 'Paul', business: 'Gauntlet Fitness', phone: '205-555-0199', notes: 'Wants retention help' }]);
+  assert(r.ok && r.slug === 'paul-gauntlet-fitness');
+  const p = await ok('adminProfile', ['', r.slug]);
+  assert.strictEqual(p.source, 'admin');
+  assert.strictEqual(p.status.pre, 'open');
+  assert(p.checklist.internal.notes[0].includes('Wants retention help'));
+  assert.strictEqual(p.notes, 'Wants retention help');
+});
+
+await check('replace questions keeps answers and progress for matching stages', async () => {
+  const t = (await ok('adminProfile', ['', 'paul-gauntlet-fitness'])).link.split('/c/')[1];
+  await ok('clientSave', [t, 'pre', { what_you_do: 'Martial arts gym', top_problem: 'Retention' }, true], { auth: false });
+  const tailored = JSON.parse(fuad);
+  tailored.client = { slug: 'ignored-slug', name: 'Paul', business: 'Gauntlet Fitness' };
+  assert.strictEqual((await ok('adminReplaceChecklist', ['', 'paul-gauntlet-fitness', '{bad'])).ok, false);
+  assert((await ok('adminReplaceChecklist', ['', 'paul-gauntlet-fitness', JSON.stringify(tailored)])).ok);
+  const p = await ok('adminProfile', ['', 'paul-gauntlet-fitness']);
+  assert.strictEqual(p.client.slug, 'paul-gauntlet-fitness', 'slug cannot be changed by the paste');
+  assert.strictEqual(p.status.pre, 'submitted');
+  assert.strictEqual(p.status.deep, 'locked');
+  assert.strictEqual(p.answers.top_problem.value, 'Retention');
+  assert(p.checklist.stages[1].sections.some(sec => sec.id === 'estimates'));
+});
+
 /* ------------------------------------------------------------ page scripts parse */
 for (const n of ['form', 'admin', 'shim']) await check(`script in ${n}.html parses`, () => {
   const blocks = [...pages[n].matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
