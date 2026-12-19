@@ -344,6 +344,11 @@ await check('replace questions keeps answers and progress for matching stages', 
   assert(p.checklist.stages[1].sections.some(sec => sec.id === 'estimates'));
 });
 
+await check('dashboard never passes a key slot itself (call() adds it)', () => {
+  const bad = pages.admin.match(/call\('admin\w+',\s*\[''/g);
+  assert(!bad, 'doubled key argument: ' + bad);
+});
+
 /* ------------------------------------------------------------ page scripts parse */
 for (const n of ['form', 'admin', 'shim']) await check(`script in ${n}.html parses`, () => {
   const blocks = [...pages[n].matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
