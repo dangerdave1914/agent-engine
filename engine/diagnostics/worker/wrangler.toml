@@ -1,0 +1,23 @@
+name = "client-intake"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Pages are bundled as text.
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "client-intake"
+database_id = "1d191d25-9bd4-4ef1-b6cb-b06c8b7fad4e"
+
+[vars]
+OWNER_NAME = "David Clark"
+
+# Secrets (set in the Cloudflare dashboard, never here):
+#   ADMIN_KEY       your dashboard password
+# Optional, for email notifications through resend.com:
+#   RESEND_API_KEY, MAIL_FROM ("David Clark <intake@yourdomain.com>"), OWNER_EMAIL

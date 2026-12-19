@@ -1,54 +1,69 @@
-# Diagnostic portal
+# Client intake portal
 
 David's pipeline for new clients: checklist → staged questionnaire → client profile → build.
+It runs on **Cloudflare Workers + D1** (worker name `client-intake`, database `client-intake`).
 
 ```
 1. Claude writes the checklist      engine/diagnostics/clients/<slug>.json   (format: schema.md)
-2. David pastes it into the portal  Dashboard → New client
-3. Client gets a private link       Stage 1 (pre-session) opens first
+2. Client is added                  Dashboard → New client (or Claude inserts it directly)
+3. Client gets a private link       https://<worker>/c/<token>   Stage 1 (pre-session) opens first
 4. Client answers                   type, tap the 🎤, or talk it through with their own AI
 5. David releases the next stage    after the session (or it opens automatically)
-6. Profile collects everything      answers + David's private notes + session notes + requests
+6. Profile collects everything      answers + private notes + session notes + requests + activity
 7. Export Markdown                  commit to the client's repo and point the build at it
-8. The link stays open              "Got a new idea or problem?" keeps sending new pain points to David
+8. The link stays open              "Got a new idea or problem?" keeps sending new pain points
 ```
+
+## Layout
+```
+worker/
+  wrangler.toml        worker config + D1 binding
+  schema.sql           database tables (safe to re-run)
+  src/index.js         entry: bundles the pages
+  src/app.js           routes, client + admin API, login, email
+  src/logic.js         pure logic: validation, stages, AI prompt + reply parser, Markdown
+  src/pages/*.html     form (client), admin (dashboard), login, home, styles, shim
+clients/<slug>.json    one checklist per client
+test/harness.mjs       runs the worker against local SQLite (21 checks)
+```
+
+## One-time setup (Cloudflare dashboard, about 5 minutes)
+The database already exists and has its tables. Fuad is already loaded.
+
+1. **Connect the repo.** Workers & Pages → **Create** → **Import a repository** → GitHub → `dangerdave1914/agent-engine`.
+   - Project name: `client-intake`
+   - Root directory / path: `engine/diagnostics/worker`
+   - Build command: leave empty. Deploy command: `npx wrangler deploy`
+   - Branch: `main`
+2. **Set your password.** After the first deploy, open the worker → **Settings → Variables and Secrets → Add** → type **Secret**, name `ADMIN_KEY`, value = a long password only you know. Save; it redeploys.
+3. **Open the dashboard:** `https://client-intake.<your-subdomain>.workers.dev/admin`, log in with that password. You stay logged in for 90 days on that device.
+
+From then on, every push to `main` that touches the worker deploys automatically.
+
+### Optional: email notifications
+Without this, everything works; you just check the dashboard. With it, you get an email when a client submits a stage or sends a request, and the **Email link** button appears.
+Sign up at resend.com, verify a domain you own, then add these to the worker: `RESEND_API_KEY` (secret), `MAIL_FROM` (e.g. `David Clark <intake@yourdomain.com>`), `OWNER_EMAIL` (your inbox).
+
+## New client
+1. Ask Claude: *"Make a diagnostic checklist for <client> in engine/diagnostics/schema.md format,"* plus what you know.
+2. Claude commits `clients/<slug>.json` and can insert it into the database for you, or you paste it in Dashboard → New client.
+3. On the client's profile, **Copy client link** and text it to them.
 
 ## What the client sees
 - One part at a time, with Save and finish later and Submit this part.
-- 🎤 on every text answer (browser speech-to-text). If the browser blocks it, the buttons hide and the page points to keyboard dictation.
-- **Answer with your own AI:** copy a prompt into ChatGPT, Claude, Gemini or any other app, answer out loud in its voice mode, and paste its reply back. The answers fill into the form for review, and nothing is saved until the client taps Submit or Save.
-- **Got a new idea or problem?** is always available, even after the diagnostic is done. Each request emails David and lands on the client's profile.
-- **Connect your AI to David:** a short prompt the client saves in their AI's memory, so future pain points get written up and sent through the same link.
+- 🎤 on text answers (browser speech-to-text; hides itself where unsupported, and the page points to keyboard dictation).
+- **Answer with your own AI:** copy a prompt into ChatGPT, Claude or Gemini, answer by voice, paste the reply back; the form fills in for review. Nothing is saved until Save or Submit.
+- **Got a new idea or problem?** anytime, even after the diagnostic.
+- **Connect your AI to David:** a prompt to save in their AI so future pain points come back through the link.
 - Never shown: anything under `internal` in the checklist.
 
-## What David sees (dashboard)
-- A list of clients, each with a status (waiting on client / waiting on you / complete).
-- Each client's profile: every answer by stage, a **Release to client** button for locked stages, private notes, session notes, requests (with Mark done), and recent activity.
-- **Copy client link**, **Email link** (only if the checklist has `client.email`; it asks before sending), and **Export Markdown**.
-- An email to David whenever a stage is submitted or a request comes in.
-
-## Setup (once, about 15 minutes, signed in as David's Google account)
-1. Create a Google Sheet named **Client Diagnostics**, then open Extensions → Apps Script.
-2. Create these files and paste in their contents: `Logic.gs`, `Code.gs`, `Form.html`, `Admin.html`, `Styles.html`. For the HTML files, use + → HTML and name them `Form`, `Admin` and `Styles`. In Project Settings, tick "Show appsscript.json" and replace that file with `appsscript.json`.
-3. Optional: Project Settings → Script Properties → set `OWNER_NAME` (defaults to David Clark).
-4. Select `setup` in the toolbar, click Run, and approve the permissions. It creates the tabs, an `ADMIN_KEY`, and sets `OWNER_EMAIL` to your account.
-5. Deploy → New deployment → Web app. Set Execute as to **Me** and Who has access to **Anyone**. Copy the `/exec` URL.
-6. Your dashboard is `<exec URL>?admin=<ADMIN_KEY>` (the key is in Script Properties). Bookmark it and don't share it: anyone with that URL can see every client.
-7. When you change code later: Deploy → Manage deployments → edit → Version: New version, so the URL stays the same.
-
-## New client
-1. Ask Claude: *"Make a diagnostic checklist for <client> in engine/diagnostics/schema.md format,"* plus what you know about them.
-2. Claude commits `clients/<slug>.json`. Copy its contents.
-3. Dashboard → New client → paste → Create. Errors are listed if anything is off.
-4. Copy the client link and text it to them, or email it from the profile.
-
-## Privacy
-- Answers live in David's Google Sheet: this is diagnostic info about the client's business, not their customers' data. Ask clients not to include customer names, card numbers or account details.
-- The client link is a long random token. Anyone with it can view and answer that client's questionnaire, so send it only to the client.
-- The "Answer with your own AI" option runs in the client's own AI account, under their own terms. The page says so, and it's optional.
+## Privacy and security
+- Client links are long random tokens. Anyone with a link can answer that questionnaire, so send it only to the client. Pages send `Referrer-Policy: no-referrer` so links don't leak to other sites.
+- The dashboard needs `ADMIN_KEY`; the login cookie is HttpOnly, Secure, SameSite=Strict. Changing `ADMIN_KEY` logs every device out.
+- Answers are about the client's business, not their customers. Ask clients not to include customer names, card numbers or account details.
+- "Answer with your own AI" runs in the client's own AI account, under their terms. It's optional and labeled.
 
 ## Test
 ```
-node engine/diagnostics/test/harness.js
+cd engine/diagnostics/worker && npm install && npm test
 ```
-Runs the server code in Node against a fake sheet and fake mail: validation, staging, required fields, release, the AI-reply parser, requests and the Markdown export.

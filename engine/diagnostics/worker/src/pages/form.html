@@ -1,13 +1,16 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <base target="_top">
-  <?!= include('Styles'); ?>
+  <meta charset="utf-8">
+  <title>Questions from {{OWNER}}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{STYLES}}
+  {{SHIM}}
 </head>
 <body>
 <div class="wrap" id="app"><p class="lead">Loading…</p></div>
 <script>
-var TOKEN = <?= token ?>;
+var TOKEN = {{JS:TOKEN}};
 var STATE = null, ANS = {};
 var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 var activeRec = null;

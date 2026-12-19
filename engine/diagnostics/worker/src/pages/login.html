@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Client intake · Log in</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{STYLES}}
+</head>
+<body>
+<div class="wrap" style="max-width:420px">
+  <h1>Client intake</h1>
+  <p class="lead">Enter your admin key. You'll stay logged in on this device for 90 days.</p>
+  <div class="msg err">{{ERROR}}</div>
+  <form method="post" action="/admin/login" class="card">
+    <label class="q" for="key">Admin key</label>
+    <input type="password" id="key" name="key" autocomplete="current-password" required>
+    <div style="margin-top:12px"><button class="btn" type="submit" style="width:100%">Log in</button></div>
+  </form>
+</div>
+</body>
+</html>

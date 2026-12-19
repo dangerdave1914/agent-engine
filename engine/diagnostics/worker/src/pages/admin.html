@@ -1,13 +1,16 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <base target="_top">
-  <?!= include('Styles'); ?>
+  <meta charset="utf-8">
+  <title>Client intake</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{STYLES}}
+  {{SHIM}}
 </head>
 <body>
 <div class="wrap" id="app"><p class="lead">Loading…</p></div>
 <script>
-var KEY = <?= key ?>;
+var KEY = ''; // the server checks your login cookie
 
 function el(tag, attrs, kids) {
   var e = document.createElement(tag);
@@ -19,6 +22,7 @@ function el(tag, attrs, kids) {
   (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
   return e;
 }
+function when(iso) { try { return new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return iso; } }
 function show(nodes) { var a = document.getElementById('app'); a.innerHTML = ''; nodes.forEach(function (n) { a.appendChild(n); }); window.scrollTo(0, 0); }
 function call(fn, args, ok) {
   var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { flash(e.message, true); });
@@ -39,12 +43,12 @@ function home() {
     var rows = list.map(function (c) {
       return el('tr', {}, [
         el('td', {}, [el('a', { href: '#', text: c.name, on: { click: function (e) { e.preventDefault(); profile(c.slug); } } }),
-          el('div', { 'class': 'help', text: c.business })]),
+          el('div', { 'class': 'help', text: c.business + (c.newRequests ? ' · ' + c.newRequests + ' new request' + (c.newRequests > 1 ? 's' : '') : '') })]),
         el('td', { text: c.status })
       ]);
     });
     show([
-      el('h1', { text: 'Clients' }),
+      el('div', { 'class': 'row', style: 'justify-content:space-between' }, [el('h1', { text: 'Clients' }), el('a', { href: '/admin/logout', text: 'Log out' })]),
       el('div', { 'class': 'row' }, [el('button', { 'class': 'btn', text: '+ New client', on: { click: newClient } })]),
       list.length ? el('div', { 'class': 'card' }, [el('table', {}, [el('tr', {}, [el('th', { text: 'Client' }), el('th', { text: 'Status' })])].concat(rows))])
         : el('p', { 'class': 'lead', text: 'No clients yet. Tap New client and paste a checklist.' })
@@ -81,7 +85,7 @@ function profile(slug) {
 
     nodes.push(el('div', { 'class': 'row' }, [
       el('button', { 'class': 'btn ghost', text: 'Copy client link', on: { click: function () { copy(p.link, 'Client link'); } } }),
-      p.email ? el('button', { 'class': 'btn ghost', text: 'Email link to ' + p.email, on: { click: function () {
+      p.canEmail ? el('button', { 'class': 'btn ghost', text: 'Email link to ' + p.email, on: { click: function () {
         if (confirm('Email the questionnaire link to ' + p.email + '?')) call('adminEmailLink', [slug], function () { flash('Link emailed.'); });
       } } }) : null,
       el('button', { 'class': 'btn ghost', text: 'Export Markdown', on: { click: function () {
@@ -136,18 +140,24 @@ function profile(slug) {
     p.requests.forEach(function (q) {
       var box = el('div', { style: 'border-top:1px solid var(--line);padding:10px 0' }, [
         el('div', { 'class': 'row' }, [el('span', { 'class': 'pill ' + (q.status === 'done' ? 'submitted' : 'open'), text: q.status }),
-          el('span', { 'class': 'help', text: q.at.slice(0, 10) + ' · ' + q.urgency })]),
+          el('span', { 'class': 'help', text: when(q.at) + ' · ' + q.urgency })]),
         el('div', { 'class': 'ans', style: 'margin-top:6px', text: q.request })
       ]);
       if (q.status !== 'done') box.appendChild(el('button', { 'class': 'btn ghost', style: 'margin-top:6px', text: 'Mark done', on: { click: function () {
-        call('adminMarkRequest', [slug, q.at, 'done'], function () { profile(slug); });
+        call('adminMarkRequest', [slug, q.id, 'done'], function () { profile(slug); });
       } } }));
       reqCard.appendChild(box);
     });
     nodes.push(reqCard);
 
     if (p.log.length) nodes.push(el('div', { 'class': 'card' }, [el('h3', { text: 'Activity' }),
-      el('table', {}, p.log.map(function (l) { return el('tr', {}, [el('td', { text: l.at.slice(0, 16).replace('T', ' ') }), el('td', { text: l.event + (l.detail ? ': ' + l.detail : '') })]); }))]));
+      el('table', {}, p.log.map(function (l) { return el('tr', {}, [el('td', { text: when(l.at) }), el('td', { text: l.event + (l.detail ? ': ' + l.detail : '') })]); }))]));
+
+    nodes.push(el('p', { style: 'margin-top:28px' }, [el('a', { href: '#', style: 'color:#a3261e', text: 'Delete this client', on: { click: function (e) {
+      e.preventDefault();
+      if (prompt('This permanently deletes ' + p.client.name + '\'s answers, notes and requests. Type DELETE to confirm.') === 'DELETE')
+        call('adminDelete', [slug], function () { home(); });
+    } } })]));
 
     show(nodes);
   });
