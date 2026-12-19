@@ -104,6 +104,11 @@
   .none { color:var(--muted); font-style:italic; }
   .internal { border-left:4px solid var(--orchid); background:#FFFDFE; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .hp { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
+  .badge-new { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:99px; font-size:12px; font-weight:600; background:#FDF1E4; color:#A0531B; }
+  .tabs { display:flex; gap:6px; margin:6px 0 4px; }
+  .tabs button { flex:1; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; font:inherit; font-weight:600; color:var(--ink-2); cursor:pointer; }
+  .tabs button.sel { background:var(--plum); color:#fff; border-color:var(--plum); }
   .stage-head { margin:34px 0 10px; }
   .stage-head h2 { margin:0 6px 0 0; }
   .card > h3:first-child, .card > h2:first-child { margin-top:0; }

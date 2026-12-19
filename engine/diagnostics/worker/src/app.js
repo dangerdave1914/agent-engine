@@ -12,6 +12,7 @@ import {
   validateChecklist, initialStatus, currentStage, missingRequired, afterSubmit, release,
   cleanAnswers, publicView, overallStatus, toMarkdown, buildAIPrompt, parseAIAnswers, buildStandingPrompt
 } from './logic.js';
+import { TEMPLATES, checklistFromTemplate, slugify } from './templates.js';
 
 const COOKIE = 'intake_admin';
 const URGENCY = ['Whenever', 'Soon', 'Urgent'];
@@ -41,9 +42,11 @@ async function route(request, env, pages) {
       return html(fill(pages.admin, {}, pages));
     }
     if (path === '/admin/logout') return redirect('/admin', clearCookie());
-    if (path === '/') return html(fill(pages.home, { OWNER: ownerName(env) }, pages));
+    if (path === '/' || path === '/start') return html(signupPage(env, pages, {}, ''));
     return html('<p style="font-family:sans-serif">Not found.</p>', 404);
   }
+
+  if (request.method === 'POST' && path === '/start') return signup(request, env, pages);
 
   if (request.method === 'POST' && path === '/admin/login') {
     const form = await request.formData();
@@ -152,11 +155,11 @@ const CLIENT_API = {
 const ADMIN_API = {
   async adminList(env) {
     const { results } = await env.DB.prepare(
-      `SELECT c.slug, c.name, c.business, c.checklist, c.status, c.updated,
+      `SELECT c.slug, c.name, c.business, c.checklist, c.status, c.updated, c.source,
               (SELECT COUNT(*) FROM requests r WHERE r.slug = c.slug AND r.status = 'new') AS new_requests
        FROM clients c ORDER BY c.updated DESC`).all();
     return results.map(r => ({
-      slug: r.slug, name: r.name, business: r.business, updated: r.updated, newRequests: r.new_requests,
+      slug: r.slug, name: r.name, business: r.business, updated: r.updated, newRequests: r.new_requests, source: r.source,
       status: overallStatus(JSON.parse(r.checklist), JSON.parse(r.status))
     }));
   },
@@ -168,15 +171,43 @@ const ADMIN_API = {
     if (!errors.length && await env.DB.prepare('SELECT 1 FROM clients WHERE slug = ?').bind(c.client.slug).first())
       errors.push(`A client with slug "${c.client.slug}" already exists.`);
     if (errors.length) return { ok: false, errors };
-    const now = iso();
-    await env.DB.batch([
-      env.DB.prepare(`INSERT INTO clients (slug, token, name, business, email, repo, checklist, status, notes, created, updated)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`)
-        .bind(c.client.slug, newToken(), c.client.name, c.client.business || '', c.client.email || '', c.client.repo || '',
-          JSON.stringify(c), JSON.stringify(initialStatus(c)), now, now),
-      logStmt(env, c.client.slug, 'created', '')
-    ]);
+    await insertClient(env, c, { phone: '', source: 'admin' });
     return { ok: true, slug: c.client.slug };
+  },
+
+  /** The plain form: no JSON. Starts the client on a template. */
+  async adminCreateSimple(env, request, f) {
+    f = cleanContact(f || {});
+    const errors = contactErrors(f, false);
+    if (errors.length) return { ok: false, errors };
+    const slug = await uniqueSlug(env, slugify(f.name, f.business));
+    const notes = f.notes ? ['Added by David: ' + f.notes] : [];
+    const c = checklistFromTemplate(TEMPLATES[f.template] ? f.template : 'general', { slug, name: f.name, business: f.business, email: f.email }, notes);
+    await insertClient(env, c, { phone: f.phone, source: 'admin', notes: f.notes });
+    return { ok: true, slug };
+  },
+
+  /** Swap in new (e.g. tailored) questions. Answers and stage progress are kept where stage ids match. */
+  async adminReplaceChecklist(env, request, slug, text) {
+    const r = await clientBySlug(env, slug);
+    let c;
+    try { c = JSON.parse(text); } catch (e) { return { ok: false, errors: ['That isn\'t valid JSON: ' + e.message] }; }
+    if (c && c.client) c.client.slug = slug;
+    const errors = validateChecklist(c);
+    if (errors.length) return { ok: false, errors };
+    const old = JSON.parse(r.status);
+    const status = {};
+    c.stages.forEach((st, i) => { status[st.id] = old[st.id] || (i === 0 ? 'open' : 'locked'); });
+    await env.DB.batch([
+      env.DB.prepare('UPDATE clients SET checklist = ?, status = ?, name = ?, business = ?, email = ?, updated = ? WHERE slug = ?')
+        .bind(JSON.stringify(c), JSON.stringify(status), c.client.name, c.client.business || '', c.client.email || r.email, iso(), slug),
+      logStmt(env, slug, 'questions replaced', '')
+    ]);
+    return { ok: true };
+  },
+
+  async adminTemplates() {
+    return Object.entries(TEMPLATES).map(([key, t]) => ({ key, label: t.label }));
   },
 
   async adminProfile(env, request, slug) {
@@ -186,7 +217,7 @@ const ADMIN_API = {
     const log = await env.DB.prepare('SELECT at, event, detail FROM log WHERE slug = ? ORDER BY id DESC LIMIT 15').bind(slug).all();
     return {
       client: c.client, checklist: c, status, overall: overallStatus(c, status),
-      answers: await allAnswers(env, slug), notes: r.notes, email: r.email,
+      answers: await allAnswers(env, slug), notes: r.notes, email: r.email, phone: r.phone || '', source: r.source || 'admin',
       canEmail: clientMailReady(env) && !!r.email,
       link: clientLink(request, r.token), requests: reqs.results, log: log.results
     };
@@ -247,6 +278,91 @@ const ADMIN_API = {
     return true;
   }
 };
+
+/* ------------------------------------------------------------ sign-up */
+
+const SIGNUPS_PER_HOUR = 5;
+
+function signupPage(env, pages, v, error) {
+  return fill(pages.home, {
+    OWNER: ownerName(env), ERROR: error || '',
+    NAME: v.name || '', BUSINESS: v.business || '', EMAIL: v.email || '', PHONE: v.phone || '', NEED: v.need || ''
+  }, pages);
+}
+
+async function signup(request, env, pages) {
+  const form = await request.formData();
+  const v = cleanContact({
+    name: form.get('name'), business: form.get('business'), email: form.get('email'),
+    phone: form.get('phone'), need: form.get('need')
+  });
+  // Honeypot: real people never see or fill this field.
+  if (String(form.get('website') || '').trim()) return html('<p style="font-family:sans-serif">Thanks!</p>');
+  const errors = contactErrors(v, true);
+  if (errors.length) return html(signupPage(env, pages, v, errors.join(' ')), 400);
+
+  const who = await ipHash(request);
+  const since = new Date(Date.now() - 3600e3).toISOString();
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM log WHERE event = 'signup' AND detail = ? AND at > ?").bind(who, since).first();
+  if (recent && recent.n >= SIGNUPS_PER_HOUR) return html(signupPage(env, pages, v, 'Too many sign-ups from this connection. Please try again in an hour.'), 429);
+
+  const slug = await uniqueSlug(env, slugify(v.name, v.business));
+  const notes = ['Signed up through the public page.', v.need ? 'What they want help with: ' + v.need : ''].filter(Boolean);
+  const c = checklistFromTemplate('general', { slug, name: v.name, business: v.business, email: v.email }, notes);
+  const token = await insertClient(env, c, { phone: v.phone, source: 'self', notes: v.need ? 'They wrote: ' + v.need : '' });
+  const extra = [env.DB.prepare("INSERT INTO log (slug, at, event, detail) VALUES (?, ?, 'signup', ?)").bind(slug, iso(), who)];
+  if (v.need) extra.push(env.DB.prepare('INSERT INTO requests (slug, at, request, urgency, status) VALUES (?, ?, ?, ?, ?)').bind(slug, iso(), v.need, 'Whenever', 'new'));
+  await env.DB.batch(extra);
+
+  const origin = new URL(request.url).origin;
+  await notify(env, `Polysapio: new sign-up, ${v.name}${v.business ? ' (' + v.business + ')' : ''}`,
+    `POLYSAPIO\n\nNew client sign-up\n\nName: ${v.name}\nBusiness: ${v.business || '-'}\nEmail: ${v.email || '-'}\nPhone: ${v.phone || '-'}\n\nWhat they want help with:\n${v.need || '-'}\n\nThey were taken straight to "Before we meet".\n\nProfile: ${origin}/admin#${slug}`,
+    emailHtml(`New sign-up: ${v.name}`, v.business || 'New client', 
+      `<p style="font:15px/1.6 Arial,sans-serif;color:#1F1229;margin:0 0 12px">${esc(v.email || '')}${v.email && v.phone ? '<br>' : ''}${esc(v.phone || '')}</p>` +
+      (v.need ? `<div style="font:600 15px/1.4 Arial,sans-serif;color:#1F1229">What they want help with</div><p style="font:15px/1.5 Arial,sans-serif;white-space:pre-wrap;margin:4px 0 0">${esc(v.need)}</p>` : ''),
+      `${origin}/admin#${slug}`));
+  return redirect('/c/' + token);
+}
+
+function cleanContact(f) {
+  const t = (x, n) => String(x == null ? '' : x).trim().slice(0, n);
+  return { name: t(f.name, 80), business: t(f.business, 120), email: t(f.email, 160).toLowerCase(), phone: t(f.phone, 40),
+           need: t(f.need, 4000), notes: t(f.notes, 4000), template: t(f.template, 40) };
+}
+
+function contactErrors(v, needContact) {
+  const e = [];
+  if (!v.name) e.push('Please add your name.');
+  if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) e.push('That email doesn\'t look right.');
+  if (needContact && !v.email && !v.phone) e.push('Please add an email or phone number so I can reach you.');
+  return needContact ? e : e.map(x => x.replace('your name', 'a name'));
+}
+
+async function uniqueSlug(env, base) {
+  for (let i = 1; i < 100; i++) {
+    const s = i === 1 ? base : `${base}-${i}`;
+    if (!(await env.DB.prepare('SELECT 1 FROM clients WHERE slug = ?').bind(s).first())) return s;
+  }
+  return base + '-' + newToken().slice(0, 6);
+}
+
+async function insertClient(env, c, { phone = '', source = 'admin', notes = '' } = {}) {
+  const now = iso(), token = newToken();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO clients (slug, token, name, business, email, phone, source, repo, checklist, status, notes, created, updated)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(c.client.slug, token, c.client.name, c.client.business || '', c.client.email || '', phone, source, c.client.repo || '',
+        JSON.stringify(c), JSON.stringify(initialStatus(c)), notes, now, now),
+    logStmt(env, c.client.slug, 'created', source === 'self' ? 'signed up' : '')
+  ]);
+  return token;
+}
+
+async function ipHash(request) {
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('intake:' + ip));
+  return Array.from(new Uint8Array(d).slice(0, 12), x => x.toString(16).padStart(2, '0')).join('');
+}
 
 /* ------------------------------------------------------------ helpers */
 
@@ -382,7 +498,9 @@ function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), { status, headers: { ...SECURITY, 'content-type': 'application/json' } });
 }
 function redirect(to, cookie) {
-  return new Response(null, { status: 303, headers: { ...SECURITY, location: to, 'set-cookie': cookie } });
+  const headers = { ...SECURITY, location: to };
+  if (cookie) headers['set-cookie'] = cookie;
+  return new Response(null, { status: 303, headers });
 }
 
 /** Fills {{NAME}} slots; {{STYLES}} and {{SHIM}} come from the shared page parts. Values are escaped for HTML or JS. */

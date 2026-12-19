@@ -4,8 +4,10 @@ David's pipeline for new clients: checklist → staged questionnaire → client 
 It runs on **Cloudflare Workers + D1** (worker name `client-intake`, database `client-intake`).
 
 ```
-1. Claude writes the checklist      engine/diagnostics/clients/<slug>.json   (format: schema.md)
-2. Client is added                  Dashboard → New client (or Claude inserts it directly)
+1. Client arrives                   signs up at the main link, or David taps New client → Quick add
+                                    (both start on the general questionnaire in worker/src/templates.js)
+2. Optional: tailored questions     Claude researches the business and writes clients/<slug>.json (schema.md);
+                                    paste it via New client → Paste tailored questions, or Replace questions on a profile
 3. Client gets a private link       https://<worker>/c/<token>   Stage 1 (pre-session) opens first
 4. Client answers                   type, tap the 🎤, or talk it through with their own AI
 5. David releases the next stage    after the session (or it opens automatically)
@@ -48,7 +50,12 @@ When a client submits a part, you get an email with every question and their ans
 
 The first alert may land in spam; mark it "Not spam" once. To email clients their link from the dashboard, verify a domain in Resend and add `MAIL_FROM` (e.g. `David Clark <intake@yourdomain.com>`).
 
-## New client
+## New clients
+- **Public sign-up:** `https://client-intake.dangerdave1914.workers.dev/` is a sign-up page. People enter name, business, email or phone and what they need, are added automatically (marked **Signed up**), go straight to "Before we meet", and you get a Polysapio email. A hidden honeypot field and a limit of 5 sign-ups per connection per hour keep bots out.
+- **Quick add (dashboard):** name, business, email, phone, private notes. No JSON.
+- **Tailored questions:** for a business with a web presence, send Claude their site; it writes a researched questionnaire. Paste it with **Paste tailored questions** (new client) or **Replace questions** (existing client; answers and submitted parts are kept where stage ids match).
+
+### Tailored questionnaire (detail)
 1. Ask Claude: *"Make a diagnostic checklist for <client> in engine/diagnostics/schema.md format,"* plus what you know.
 2. Claude commits `clients/<slug>.json` and can insert it into the database for you, or you paste it in Dashboard → New client.
 3. On the client's profile, **Copy client link** and text it to them.
