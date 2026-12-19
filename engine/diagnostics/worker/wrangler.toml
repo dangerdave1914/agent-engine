@@ -9,6 +9,9 @@ type = "Text"
 globs = ["**/*.html"]
 fallthrough = false
 
+# Pull-request preview builds (Cloudflare runs `wrangler preview` on branches) need this block.
+[previews]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "client-intake"
